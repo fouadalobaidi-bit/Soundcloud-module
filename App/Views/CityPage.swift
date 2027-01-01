@@ -10,7 +10,12 @@ final class Slide {
     var isBusy = false
     /// The drop has left the island. `ball` is where it hangs, `tail` is what is left of its neck.
     var isFree = false
-    var ball: CGFloat = 0, wide: CGFloat = 1, high: CGFloat = 1, tail: CGFloat = 0, ink = 0.0, fade = 1.0
+    var ball: CGFloat = 0
+    var wide: CGFloat = 1
+    var high: CGFloat = 1
+    var tail: CGFloat = 0
+    var ink = 0.0
+    var fade = 1.0
     var isTouched = false
     var news = 0
     /// One pull asks once.
