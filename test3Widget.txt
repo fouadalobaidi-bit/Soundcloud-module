@@ -1,0 +1,25 @@
+    t =    60.39s     Checking `Expect predicate `existsNoRetry == 1` for object "Next 24 hours" StaticText`
+    t =    60.40s         Checking existence of `"Next 24 hours" StaticText`
+    t =    70.93s         Capturing element debug description
+    t =    71.35s     Checking `Expect predicate `existsNoRetry == 1` for object "Next 24 hours" StaticText`
+    t =    71.35s         Checking existence of `"Next 24 hours" StaticText`
+    t =    74.90s         Capturing element debug description
+    t =    75.43s     Checking `Expect predicate `existsNoRetry == 1` for object "Next 24 hours" StaticText`
+    t =    75.43s         Checking existence of `"Next 24 hours" StaticText`
+    t =    77.56s         Capturing element debug description
+    t =    79.13s     Checking `Expect predicate `existsNoRetry == 1` for object "Next 24 hours" StaticText`
+    t =    79.13s         Checking existence of `"Next 24 hours" StaticText`
+/Users/runner/work/Soundcloud-module/Soundcloud-module/UITests/SamaUITests.swift:56: error: -[SamaUITests.SamaUITests test3Widget] : Failed to get matching snapshots: Timed out while evaluating UI query.
+    t =   118.55s         Capturing element debug description
+    t =   119.01s Tear Down
+Test Case '-[SamaUITests.SamaUITests test3Widget]' failed (133.934 seconds).
+Test Suite 'SamaUITests' failed at 2027-01-01 20:44:48.299.
+	 Executed 1 test, with 1 failure (0 unexpected) in 133.934 (133.940) seconds
+Test Suite 'SamaUITests.xctest' failed at 2027-01-01 20:44:48.301.
+	 Executed 1 test, with 1 failure (0 unexpected) in 133.934 (133.944) seconds
+Test Suite 'Selected tests' failed at 2027-01-01 20:44:48.303.
+	 Executed 1 test, with 1 failure (0 unexpected) in 133.934 (133.948) seconds
+2027-01-01 20:45:13.394649+0000 SamaUITests-Runner[46160:121438] [Default] Xcode took 24.59 seconds to acknowledge that testing finished.
+2027-01-01 20:48:57.156 xcodebuild[43399:110025] [MT] IDETestOperationsObserverDebug: 538.686 elapsed -- Testing started completed.
+2027-01-01 20:48:57.156 xcodebuild[43399:110025] [MT] IDETestOperationsObserverDebug: 0.002 sec, +0.002 sec -- start
+2027-01-01 20:48:57.156 xcodebuild[43399:110025] [MT] IDETestOperationsObserverDebug: 538.686 sec, +538.684 sec -- end
