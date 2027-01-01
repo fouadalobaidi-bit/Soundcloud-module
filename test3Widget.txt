@@ -1,0 +1,25 @@
+    t =   153.05s     Requesting snapshot of accessibility hierarchy for app with pid 3251
+    t =   153.83s Tear Down
+Test Case '-[SamaUITests.SamaUITests test3Widget]' passed (179.047 seconds).
+Test Suite 'SamaUITests' passed at 2027-01-01 19:51:48.528.
+	 Executed 1 test, with 0 failures (0 unexpected) in 179.047 (179.104) seconds
+Test Suite 'SamaUITests.xctest' passed at 2027-01-01 19:51:48.532.
+	 Executed 1 test, with 0 failures (0 unexpected) in 179.047 (179.107) seconds
+Test Suite 'Selected tests' passed at 2027-01-01 19:51:48.532.
+	 Executed 1 test, with 0 failures (0 unexpected) in 179.047 (179.110) seconds
+2027-01-01 19:51:54.698 xcodebuild[4836:19945] [MT] IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion 24A94232>, error = invalidDigitCount(94232).
+2027-01-01 19:51:54.729 xcodebuild[4836:19945] [MT] IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion 24A94232>, error = invalidDigitCount(94232).
+2027-01-01 19:51:55.002 xcodebuild[4836:19945] [MT] IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion 24A94232>, error = invalidDigitCount(94232).
+2027-01-01 19:51:55.281 xcodebuild[4836:19945] [MT] IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion 24A94232>, error = invalidDigitCount(94232).
+2027-01-01 19:51:55.282 xcodebuild[4836:19945] [MT] IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion 24A94232>, error = invalidDigitCount(94232).
+2027-01-01 19:51:55.288 xcodebuild[4836:19945] [MT] IDESchemeActionSDKRecord: operatingSystemBuild = <DVTBuildVersion 24A94232>, error = invalidDigitCount(94232).
+2027-01-01 19:51:55.726 xcodebuild[4836:19945] [MT] IDETestOperationsObserverDebug: 207.130 elapsed -- Testing started completed.
+2027-01-01 19:51:55.726 xcodebuild[4836:19945] [MT] IDETestOperationsObserverDebug: 0.000 sec, +0.000 sec -- start
+2027-01-01 19:51:55.726 xcodebuild[4836:19945] [MT] IDETestOperationsObserverDebug: 207.130 sec, +207.130 sec -- end
+
+Test session results, code coverage, and logs:
+	/Users/runner/work/Soundcloud-module/Soundcloud-module/sim/Logs/Test/Test-Sama-2027.01.01_19-48-28-+0000.xcresult
+
+** TEST EXECUTE SUCCEEDED **
+
+Testing started

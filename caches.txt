@@ -1,0 +1,5 @@
+total 120
+drwxr-xr-x  4 runner  staff    128 Jan  1 19:46 .
+drwxr-xr-x  7 runner  staff    224 Jan  1 19:46 ..
+drwxr-xr-x  8 runner  staff    256 Jan  1 19:47 com.fezo.sama
+-rw-r--r--  1 runner  staff  59483 Jan  1 19:46 weather-here.json
