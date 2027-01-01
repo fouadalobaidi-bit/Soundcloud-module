@@ -1,0 +1,70 @@
+name: Build Sama
+on:
+  push:
+    branches: [sama-weather]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: sama
+  cancel-in-progress: true
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-26, xcode-27]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools
+        run: |
+          mkdir -p out
+          ls -d /Applications/Xcode*.app | tee out/xcodes.txt
+          sw_vers > out/mac.txt
+          xcodebuild -version | tee out/xcode.txt
+          xcrun metal --version || xcodebuild -downloadComponent MetalToolchain
+          brew install xcodegen
+          xcodegen generate
+      - name: Build for the iPhone (unsigned)
+        id: device
+        run: |
+          status=0
+          xcodebuild -project Sama.xcodeproj -scheme Sama -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build > build.log 2>&1 || status=$?
+          grep -E "(error|warning):" build.log | grep -v "^ld: warning" | sed "s#$GITHUB_WORKSPACE/##" | sort -u > out/diagnostics.txt || true
+          if [ "$status" != "0" ]; then tail -60 build.log > out/tail.txt; echo "failed=1" >> "$GITHUB_OUTPUT"; exit 0; fi
+          mkdir -p Payload && cp -R build/Build/Products/Release-iphoneos/Sama.app Payload/
+          codesign --force --sign - --timestamp=none Payload/Sama.app
+          zip -qry out/Sama.ipa Payload
+      - name: Take pictures in the simulator
+        if: steps.device.outputs.failed != '1'
+        run: |
+          set +e
+          xcrun simctl list devices available > out/devices.txt
+          NAME="Pro Max" # the newest one on the newest iOS
+          ID=$(grep "iPhone .*$NAME (" out/devices.txt | tail -1 | grep -oE '[0-9A-F]{8}-[0-9A-F-]{27}')
+          echo "$NAME $ID" | tee out/simulator.txt
+          xcodebuild -project Sama.xcodeproj -scheme Sama -configuration Debug -sdk iphonesimulator -destination "id=$ID" -derivedDataPath sim CODE_SIGNING_ALLOWED=NO build > sim.log 2>&1 || { grep "error:" sim.log > out/sim-errors.txt; exit 0; }
+          xcrun simctl boot $ID; xcrun simctl bootstatus $ID -b > /dev/null
+          xcrun simctl status_bar $ID override --time 9:41 --batteryLevel 80 --wifiBars 3 --cellularBars 4
+          xcrun simctl install $ID sim/Build/Products/Debug-iphonesimulator/Sama.app
+          xcrun simctl privacy $ID grant location com.fezo.sama
+          xcrun simctl location $ID set 33.3406,44.4009
+          shot() { f=$1; shift; xcrun simctl launch --terminate-running-process $ID com.fezo.sama -shots YES "$@" > /dev/null; sleep ${WAIT:-9}; xcrun simctl io $ID screenshot /tmp/$f.png > /dev/null 2>&1; sips -Z 1400 -s format jpeg -s formatOptions 82 /tmp/$f.png --out out/$f.jpg > /dev/null; }
+          WAIT=25 shot 01-home
+          shot 02-wet -madeup YES -wet YES
+          shot 03-sheet -shot sheet
+          WAIT=14 shot 04-cities -shot cities
+          WAIT=18 shot 05-map -shot map -metric temperature
+          curl -s "https://api.open-meteo.com/v1/forecast?latitude=33.34&longitude=44.40&timezone=auto&timeformat=unixtime&past_days=1&forecast_days=10&current=temperature_2m,apparent_temperature,weather_code,is_day,precipitation,wind_speed_10m,wind_gusts_10m,wind_direction_10m,relative_humidity_2m,pressure_msl,cloud_cover&hourly=temperature_2m,apparent_temperature,weather_code,is_day,precipitation_probability,precipitation,wind_speed_10m,wind_gusts_10m,wind_direction_10m,relative_humidity_2m,uv_index,visibility,pressure_msl,dew_point_2m,cloud_cover&daily=sunrise,sunset,weather_code" > out/base.json
+          DATA=$(xcrun simctl get_app_container $ID com.fezo.sama data); ls -la "$DATA/Library/Caches" > out/caches.txt; cp "$DATA"/Library/Caches/weather-*.json out/ 2>/dev/null
+          ls ~/Library/Logs/DiagnosticReports 2>/dev/null | grep -i sama >> out/caches.txt; cat ~/Library/Logs/DiagnosticReports/Sama* 2>/dev/null | head -c 20000 > out/crash.txt
+          exit 0
+      - name: Hand over the results
+        if: always()
+        run: |
+          cd out && git init -q && git checkout -q -b sama-output-${{ matrix.runner }} && git add -A
+          git -c user.name=build -c user.email=noreply@github.com commit -qm "Sama build ${{ github.run_number }}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" sama-output-${{ matrix.runner }}
