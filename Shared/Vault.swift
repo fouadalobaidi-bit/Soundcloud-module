@@ -25,7 +25,7 @@ enum Vault {
         SecItemDelete(query(probe, own) as CFDictionary)
         if own.hasSuffix(suffix) { return (own, true) }
         guard let dot = own.firstIndex(of: ".") else { return (own, false) }
-        let common = own[..<dot] + suffix
+        let common = String(own[..<dot]) + suffix
         let test = query(probe, common).merging([kSecValueData as String: Data([1]), kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlock]) { $1 }
         guard SecItemAdd(test as CFDictionary, nil) == errSecSuccess else { return (own, false) }
         SecItemDelete(query(probe, common) as CFDictionary)
