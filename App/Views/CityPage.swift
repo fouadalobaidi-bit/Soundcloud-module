@@ -1,23 +1,58 @@
 import SwiftUI
 
+/// Where the page stands. Only the parts that move read it, so a scroll draws nothing else again.
+@MainActor @Observable
+final class Slide {
+    static let tall: CGFloat = 264, short: CGFloat = 104, ready: CGFloat = 92
+
+    var offset: CGFloat = 0
+    /// New weather is on its way, and the page keeps a room for the drop.
+    var isBusy = false
+    /// The drop has left the island. `ball` is where it hangs, `tail` is what is left of its neck.
+    var isFree = false
+    var ball: CGFloat = 0, wide: CGFloat = 1, high: CGFloat = 1, tail: CGFloat = 0, ink = 0.0, fade = 1.0
+    var isTouched = false
+    var news = 0
+    /// One pull asks once.
+    var isSpent = false
+
+    var fold: Double { min(1, max(0, offset / (Slide.tall - Slide.short))) }
+    var pull: CGFloat { max(0, -offset) }
+    static let room: CGFloat = 86
+    /// How far the head stands below its place.
+    var shift: CGFloat { max(isBusy ? Slide.room : 0, pull) }
+}
+
+/// True while any page scrolls: the sky rests, so that the iPhone has all its time for the scroll.
+@MainActor @Observable
+final class Motion {
+    static let shared = Motion()
+    var isScrolling = false
+}
+
+/// The head is either open or closed when the scroll comes to rest, never in between.
+private struct HeadSnap: ScrollTargetBehavior {
+    func updateTarget(_ target: inout ScrollTarget, context: TargetContext) {
+        let way = Slide.tall - Slide.short, y = target.rect.minY
+        if y > 0, y < way { target.rect.origin.y = y < way / 2 ? 0 : way }
+    }
+}
+
 struct CityPage: View {
     @Environment(WeatherStore.self) private var store
     var place: Place
     var safe: EdgeInsets
     var open: (Detail) -> Void
 
-    @State private var offset: CGFloat = 0
-    private let tall: CGFloat = 264, short: CGFloat = 104
-
-    private var fold: Double { min(1, max(0, offset / (tall - short))) }
+    @State private var slide = Slide()
 
     var body: some View {
         ZStack(alignment: .top) {
             ScrollViewReader { reader in
                 ScrollView {
                     VStack(spacing: 14) {
-                        Color.clear.frame(height: safe.top + tall - 14)
-                        if let weather = store.weather[place.id] { cards(weather) } else { waiting }
+                        Gap(slide: slide, height: safe.top + Slide.tall - 14)
+                        if let weather = store.weather[place.id] { Cards(place: place, weather: weather, problem: store.problems[place.id], open: open) } else { waiting }
                     }
                     .frame(maxWidth: 640)
                     .padding(.horizontal, 18)
@@ -25,26 +60,91 @@ struct CityPage: View {
                     .frame(maxWidth: .infinity)
                 }
                 .scrollIndicators(.hidden)
-                .refreshable { await store.refresh(place, force: true) }
-                .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, new in offset = new }
+                .scrollTargetBehavior(HeadSnap())
+                .onScrollGeometryChange(for: CGFloat.self) { (($0.contentOffset.y + $0.contentInsets.top) * 2).rounded() / 2 } action: { _, new in
+                    slide.offset = new
+                    if slide.isTouched, !slide.isSpent, slide.pull >= Slide.ready { refresh() }
+                }
+                .onScrollPhaseChange { old, new in
+                    Motion.shared.isScrolling = new != .idle
+                    slide.isTouched = new == .interacting || new == .tracking
+                    if old != .interacting, new == .interacting || new == .tracking { slide.isSpent = slide.isBusy }
+                }
                 .mask {
                     VStack(spacing: 0) {
-                        Color.clear.frame(height: offset > 4 ? safe.top + short - 5 : 0)
-                        LinearGradient(colors: [.black.opacity(offset > 4 ? 0 : 1), .black], startPoint: .top, endPoint: .bottom).frame(height: 16)
+                        Color.clear.frame(height: safe.top + Slide.short - 5)
+                        LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: 16)
                         Color.black
                     }
                 }
+                .accessibilityAction(named: "Refresh") { refresh() }
+                .sensoryFeedback(.impact(weight: .medium), trigger: slide.isFree) { _, new in new }
+                .sensoryFeedback(.success, trigger: slide.news)
                 .task(id: store.weather[place.id] != nil) { await shot(reader) }
             }
-            header.allowsHitTesting(false)
+            Drop(slide: slide, bottom: island)
+            Head(place: place, weather: store.weather[place.id], slide: slide).padding(.top, safe.top + 6).allowsHitTesting(false)
         }
     }
 
-    // MARK: Head
+    /// The lower edge of the Dynamic Island, or of the screen.
+    private var island: CGFloat { safe.top >= 59 ? safe.top - 11.3 : 0 }
 
-    private var header: some View {
+    private func refresh() {
+        guard !slide.isBusy, !slide.isFree else { return }
+        slide.isSpent = true
+        // The neck gives way: the drop is free, its black turns to glass, and the rest goes back into the island.
+        (slide.isFree, slide.ball, slide.wide, slide.high, slide.tail, slide.ink, slide.fade) = (true, island + 48, 0.94, 1.14, 1, 1, 1)
+        if slide.pull >= Slide.ready { slide.isBusy = true } else { withAnimation(.snappy) { slide.isBusy = true } }
+        withAnimation(.spring(duration: 0.42, bounce: 0.42)) { (slide.ball, slide.wide, slide.high) = (island + 65, 1, 1) }
+        withAnimation(.easeOut(duration: 0.22)) { slide.tail = 0; slide.ink = 0 }
+        Task {
+            async let least: Void? = try? Task.sleep(for: .seconds(1.1))
+            await store.refresh(place, force: true)
+            _ = await least
+            slide.news += 1
+            withAnimation(.easeIn(duration: 0.30)) { (slide.ball, slide.wide, slide.high, slide.fade) = (island - 6, 0.22, 0.34, 0) }
+            withAnimation(.smooth(duration: 0.45)) { slide.isBusy = false }
+            try? await Task.sleep(for: .seconds(0.31))
+            slide.isFree = false
+        }
+    }
+
+    @ViewBuilder private var waiting: some View {
+        if let problem = store.problems[place.id] {
+            VStack(spacing: 12) {
+                Text(problem).multilineTextAlignment(.center)
+                Button("Try again") { refresh() }.buttonStyle(.glass)
+            }
+            .padding(24).frame(maxWidth: .infinity).pane()
+        } else {
+            ProgressView().controlSize(.large).padding(.top, 60)
+        }
+    }
+
+    private func shot(_ reader: ScrollViewProxy) async {
+        #if DEBUG
+        guard let mark = Shots.scroll, store.weather[place.id] != nil else { return }
+        try? await Task.sleep(for: .seconds(1))
+        reader.scrollTo(mark, anchor: mark == "grid" || mark == "footer" ? .bottom : .center)
+        #endif
+    }
+}
+
+/// The room of the head over the cards. It opens a little while new data comes.
+private struct Gap: View {
+    var slide: Slide, height: CGFloat
+    var body: some View { Color.clear.frame(height: height + slide.shift - slide.pull) }
+}
+
+private struct Head: View {
+    var place: Place
+    var weather: Weather?
+    var slide: Slide
+
+    var body: some View {
         TimelineView(.everyMinute) { line in
-            let now = store.weather[place.id]?.current(at: line.date), day = store.weather[place.id]?.today(at: line.date)
+            let now = weather?.current(at: line.date), day = weather?.today(at: line.date)
             VStack(spacing: 1) {
                 Group {
                     if place.isHere { Label("MY LOCATION", systemImage: "location.fill") } else { Text(place.region.isEmpty ? " " : place.region.uppercased()) }
@@ -64,73 +164,72 @@ struct CityPage: View {
                         }
                         .font(.system(size: 19, weight: .semibold))
                         .foregroundStyle(Palette.dim.opacity(1))
-                        .opacity(max(0, fold * 2.5 - 1.5))
+                        .modifier(Fold(slide: slide, isOpen: false))
                         VStack(spacing: 10) {
                             GlassFigure(text: Words.degrees(now.temp), size: 124).padding(.top, 16)
                             VStack(spacing: 2) {
                                 Text(Words.condition(code: now.code, day: now.isDay)).font(.system(size: 21, weight: .semibold))
-                                Text("H:\(Words.degrees(day?.high)) L:\(Words.degrees(day?.low))  ·  Feels like \(Words.degrees(now.feels))").font(.system(size: 16, weight: .medium)).foregroundStyle(.white.opacity(0.86))
+                                Text("H:\(Words.degrees(day?.high)) L:\(Words.degrees(day?.low))  ·  Feels like \(Words.degrees(now.feels))").font(.system(size: 16, weight: .medium)).foregroundStyle(.white.opacity(0.86)).lineLimit(1).minimumScaleFactor(0.7)
                             }
+                            .shadow(color: .black.opacity(0.3), radius: 4, y: 1)
                         }
-                        .opacity(max(0, 1 - fold * 1.9))
-                        .scaleEffect(1 - fold * 0.25, anchor: .top)
-                        .offset(y: -fold * 24)
+                        .modifier(Fold(slide: slide, isOpen: true))
                     }
                 }
             }
-            .shadow(color: .black.opacity(0.28), radius: 6, y: 1)
             .padding(.horizontal, 24)
-            .padding(.top, safe.top + 6)
             .frame(maxWidth: .infinity)
         }
+        .modifier(Follow(slide: slide))
     }
+}
 
-    // MARK: Cards
-
-    @ViewBuilder private var waiting: some View {
-        if let problem = store.problems[place.id] {
-            VStack(spacing: 12) {
-                Text(problem).multilineTextAlignment(.center)
-                Button("Try again") { Task { await store.refresh(place, force: true) } }.buttonStyle(.glass)
-            }
-            .padding(24).frame(maxWidth: .infinity).pane()
-        } else {
-            ProgressView().controlSize(.large).padding(.top, 60)
-        }
+/// The open head goes, and the closed one comes, as the cards move up.
+private struct Fold: ViewModifier {
+    var slide: Slide, isOpen: Bool
+    func body(content: Content) -> some View {
+        let fold = slide.fold
+        content
+            .opacity(isOpen ? max(0, 1 - fold * 1.9) : max(0, fold * 2.5 - 1.5))
+            .scaleEffect(isOpen ? 1 - fold * 0.25 : 1, anchor: .top)
+            .offset(y: isOpen ? -fold * 24 : 0)
     }
+}
 
-    private func cards(_ weather: Weather) -> some View {
+/// The head goes down with the finger, and stays a little lower while new data comes.
+private struct Follow: ViewModifier {
+    var slide: Slide
+    func body(content: Content) -> some View { content.offset(y: slide.shift) }
+}
+
+/// All the cards. They change with the weather and the minute, not with the scroll.
+private struct Cards: View {
+    var place: Place
+    var weather: Weather
+    var problem: String?
+    var open: (Detail) -> Void
+
+    var body: some View {
         TimelineView(.everyMinute) { line in
             VStack(spacing: 14) {
-                if let problem = store.problems[place.id] {
+                if let problem {
                     Label(problem, systemImage: "wifi.exclamationmark").font(.footnote.weight(.medium)).padding(14).frame(maxWidth: .infinity, alignment: .leading).pane(18)
                 }
                 HourlyCard(weather: weather, date: line.date) { open(Detail(place: place, day: nil, metric: $0)) }
                 RainCard(weather: weather, date: line.date).id("rain")
                 DaysCard(weather: weather, date: line.date) { open(Detail(place: place, day: $0.date, metric: .temperature)) }.id("days")
                 DetailGrid(weather: weather, date: line.date) { open(Detail(place: place, day: nil, metric: $0)) }.id("grid")
-                footer(weather).id("footer")
+                VStack(spacing: 3) {
+                    Text("\(weather.source.title) · updated \(Clock.time(weather.fetched, .current))")
+                    Link("Weather data by Open-Meteo.com", destination: URL(string: "https://open-meteo.com/")!)
+                }
+                .font(.footnote.weight(.medium))
+                .foregroundStyle(.white.opacity(0.7))
+                .tint(.white.opacity(0.7))
+                .padding(.top, 6)
+                .id("footer")
             }
         }
-    }
-
-    private func footer(_ weather: Weather) -> some View {
-        VStack(spacing: 3) {
-            Text("\(weather.source.title) · updated \(Clock.time(weather.fetched, .current))")
-            Link("Weather data by Open-Meteo.com", destination: URL(string: "https://open-meteo.com/")!)
-        }
-        .font(.footnote.weight(.medium))
-        .foregroundStyle(.white.opacity(0.7))
-        .tint(.white.opacity(0.7))
-        .padding(.top, 6)
-    }
-
-    private func shot(_ reader: ScrollViewProxy) async {
-        #if DEBUG
-        guard let mark = Shots.scroll, store.weather[place.id] != nil else { return }
-        try? await Task.sleep(for: .seconds(1))
-        reader.scrollTo(mark, anchor: mark == "grid" || mark == "footer" ? .bottom : .center)
-        #endif
     }
 }
 
@@ -268,16 +367,7 @@ struct RainCard: View {
     var weather: Weather
     var date: Date
 
-    private var head: (title: String, note: String, wet: Bool) {
-        guard let o = weather.outlook(at: date) else { return ("No rain data yet", "The 4 sources could not be read. Pull down to try again.", false) }
-        guard let start = o.start else {
-            return o.top >= 10 ? ("Small chance of rain", "At most \(o.top)% in the next 12 hours", false) : ("No rain for 12 hours", "All \(o.total) sources agree", false)
-        }
-        let word = o.isSnow ? "Snow" : "Rain"
-        var notes = ["\(o.agree) of \(o.total) sources", "about \(Words.millimetres(o.mm))"]
-        if let end = o.end { notes.append("until \(Clock.hour(end, weather.timeZone))") }
-        return (o.isNow ? "\(word) now" : "\(word) around \(Clock.hour(start, weather.timeZone))", notes.joined(separator: " · "), true)
-    }
+    private var head: RainWords { RainWords(weather, at: date) }
 
     private var hours: [Date] {
         let first = Date(timeIntervalSince1970: (date.timeIntervalSince1970 / 3600).rounded(.down) * 3600)
@@ -365,25 +455,5 @@ struct DaysCard: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 4)
         .pane()
-    }
-}
-
-struct RangeBar: View {
-    var low: Double, high: Double, from: Double, to: Double, now: Double?
-
-    var body: some View {
-        GeometryReader { box in
-            let span = max(1, to - from), w = box.size.width, x = w * (low - from) / span, length = max(7, w * (high - low) / span)
-            ZStack(alignment: .leading) {
-                Capsule().fill(.black.opacity(0.22))
-                Capsule().fill(LinearGradient(stops: Palette.temperatures(low, high), startPoint: .leading, endPoint: .trailing)).frame(width: length).offset(x: min(x, w - length))
-                if let now {
-                    Circle().fill(.white).frame(width: 7, height: 7).padding(2).background(.black.opacity(0.55), in: .circle)
-                        .offset(x: min(w - 9, max(-2, w * (min(high, max(low, now)) - from) / span - 5.5)))
-                }
-            }
-        }
-        .frame(height: 7)
-        .accessibilityHidden(true)
     }
 }

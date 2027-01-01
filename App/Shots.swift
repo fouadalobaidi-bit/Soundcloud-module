@@ -1,5 +1,6 @@
 #if DEBUG
-import Foundation
+import SwiftUI
+import WidgetKit
 
 /// Only in the test build: opens a screen by a launch argument, so that the build can take its picture.
 enum Shots {
@@ -36,6 +37,26 @@ enum Shots {
         let source = { (id: String, p: [Int]) in RainSource(id: id, start: first, chance: p + Array(repeating: 0, count: 48 - p.count), mm: p.map { Double($0) / 60 } + Array(repeating: 0, count: 48 - p.count)) }
         let rain = UserDefaults.standard.bool(forKey: "wet") ? [source("google", [0, 0, 35, 60, 85, 60, 15]), source("ecmwf", [0, 5, 20, 55, 70, 40, 10]), source("gfs", [0, 0, 0, 10, 35, 50, 30, 10]), source("icon", [0, 0, 5, 20, 25, 10])] : ["google", "ecmwf", "gfs", "icon"].map { source($0, [0]) }
         return try! OpenMeteo.build(base: Reply(timezone: "Asia/Baghdad", current: nil, hourly: hourly, daily: daily), chosen: nil, source: .google, rain: rain, air: ["us_aqi": 60, "pm2_5": 9.8, "pm10": 14, "dust": 1], at: now)
+    }
+}
+
+/// The widgets at their sizes on a Pro Max, as the app draws them.
+struct WidgetBoard: View {
+    @Environment(WeatherStore.self) private var store
+
+    var body: some View {
+        let place = store.pages.first, moment = WidgetMoment(date: .now, place: place, weather: place.flatMap { store.weather[$0.id] }), look = Shots.look ?? moment.weather.map { SkyLook($0) } ?? SkyLook()
+        VStack(spacing: 18) {
+            HStack(spacing: 24) { ForEach(0..<2, id: \.self) { i in face(moment, .systemSmall, 170, 170, i == 0 ? look : { var l = look; l.sun = 0.8; l.cover = 0.3; l.rain = 0; return l }()) } }
+            face(moment, .systemMedium, 364, 170, look)
+            face(moment, .systemLarge, 364, 382, look)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color(white: 0.45))
+    }
+
+    private func face(_ moment: WidgetMoment, _ family: WidgetFamily, _ w: CGFloat, _ h: CGFloat, _ look: SkyLook) -> some View {
+        HomeFace(moment: moment, family: family).frame(width: w, height: h).background { StillSky(look: look, seed: 7) }.clipShape(.rect(cornerRadius: 26))
     }
 }
 #endif

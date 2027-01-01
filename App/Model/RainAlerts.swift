@@ -1,6 +1,7 @@
 import Foundation
 import UserNotifications
 import BackgroundTasks
+import WidgetKit
 
 /// One notice before rain reaches the first place. It is planned at each refresh, in the app and in the background.
 enum RainAlerts {
@@ -44,5 +45,9 @@ enum RainAlerts {
         planRefresh()
         guard let place = WeatherStore.lastPlace(), let weather = try? await OpenMeteo.weather(for: place, source: WeatherStore.lastSource()) else { return }
         plan(weather, place: place, on: true)
+        var state = Vault.read() ?? .init()
+        state.weather[place.id] = weather
+        Vault.write(state)
+        WidgetCenter.shared.reloadAllTimelines()
     }
 }

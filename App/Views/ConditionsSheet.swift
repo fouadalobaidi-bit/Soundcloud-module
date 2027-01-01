@@ -1,5 +1,4 @@
 import SwiftUI
-import Charts
 
 struct ConditionsSheet: View {
     @Environment(WeatherStore.self) private var store
@@ -9,8 +8,8 @@ struct ConditionsSheet: View {
     @State private var metric: Metric
     @State private var chosen: Date?
     @State private var feels = false
-    @State private var picked: Date?
-    @State private var pickedRain: Date?
+    @State private var picked: Int?
+    @State private var pickedRain: Int?
 
     init(detail: Detail) {
         self.detail = detail
@@ -41,21 +40,21 @@ struct ConditionsSheet: View {
     private func content(_ weather: Weather, _ day: Day) -> some View {
         let zone = weather.timeZone, now = Date.now, isToday = weather.today(at: now)?.date == day.date, hours = weather.hours(of: day), moment = isToday ? now : nil
         return VStack(spacing: 0) {
-            DayStrip(weather: weather, day: day) { chosen = $0.date; picked = nil; pickedRain = nil }
-            Text(Clock.full(day.date, zone)).font(.system(size: 17, weight: .semibold)).padding(.top, 8).padding(.bottom, 12)
+            DayStrip(weather: weather, day: day) { item in withAnimation(.smooth(duration: 0.5)) { chosen = item.date; picked = nil; pickedRain = nil } }
+            Text(Clock.full(day.date, zone)).font(.system(size: 17, weight: .semibold)).contentTransition(.numericText()).padding(.top, 8).padding(.bottom, 12)
             Rectangle().fill(.white.opacity(0.14)).frame(height: 0.7).padding(.horizontal, 18)
             ScrollViewReader { reader in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
                         head(weather, day, hours, moment)
-                        DayChart(hours: hours, day: day, metric: metric, feels: feels, now: moment.map { ($0, weather.current(at: $0)) }, zone: zone, picked: $picked).padding(.top, 14)
+                        DayChart(hours: hours, metric: metric, feels: feels, now: moment.map { ($0, weather.current(at: $0)) }, day: day, zone: zone, picked: $picked).padding(.top, 14)
                         if metric == .temperature {
                             Picker("Temperature", selection: $feels.animation(.smooth)) { Text("Actual").tag(false); Text("Feels like").tag(true) }.pickerStyle(.segmented).padding(.top, 16)
                             Text(feels ? "What it feels like with the wind and the humidity." : "The temperature of the air in the shade.").font(.system(size: 14, weight: .medium)).foregroundStyle(.secondary).padding(.top, 10)
                         }
                         section("Chance of rain", "\(isToday ? "Today" : Clock.weekday(day.date, zone)): \(day.chance)% · \(Words.millimetres(day.mm))").id("rain")
                         ChanceChart(hours: hours, day: day, now: moment, zone: zone, picked: $pickedRain)
-                        Text(pickedRain.flatMap { p in hours.last { $0.date <= p } }.map { "\(Clock.hour($0.date, zone)): \($0.chance)%, \(Words.millimetres($0.mm))" } ?? (day.chance < 5 ? "No source expects rain." : "Touch the chart to read an hour.")).font(.system(size: 14, weight: .medium)).foregroundStyle(.secondary).padding(.top, 10)
+                        Text(pickedRain.flatMap { hours[safe: $0] }.map { "\(Clock.hour($0.date, zone)): \($0.chance)%, \(Words.millimetres($0.mm))" } ?? (day.chance < 5 ? "No source expects rain." : "Touch the chart to read an hour.")).font(.system(size: 14, weight: .medium)).foregroundStyle(.secondary).padding(.top, 10)
                         section("The day in words", nil)
                         Text(summary(weather, day, hours, isToday)).font(.system(size: 16, weight: .medium)).foregroundStyle(.white.opacity(0.9)).lineSpacing(3)
                     }
@@ -73,13 +72,13 @@ struct ConditionsSheet: View {
     private func section(_ title: String, _ note: String?) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(title).font(.system(size: 21, weight: .bold))
-            if let note { Text(note).font(.system(size: 15, weight: .medium)).foregroundStyle(.secondary) }
+            if let note { Text(note).font(.system(size: 15, weight: .medium)).foregroundStyle(.secondary).contentTransition(.numericText()) }
         }
         .padding(.top, 34).padding(.bottom, 12)
     }
 
     private func head(_ weather: Weather, _ day: Day, _ hours: [Hour], _ now: Date?) -> some View {
-        let at = picked.flatMap { p in hours.min { abs($0.date.timeIntervalSince(p)) < abs($1.date.timeIntervalSince(p)) } } ?? now.map { weather.current(at: $0) }
+        let at = picked.flatMap { hours[safe: $0] } ?? now.map { weather.current(at: $0) }
         let values = hours.compactMap { metric.value($0, feels: feels) }, sky = at?.sky ?? day.sky
         return HStack(alignment: .top) {
             VStack(alignment: .leading, spacing: 0) {
@@ -88,14 +87,16 @@ struct ConditionsSheet: View {
                         Text(Words.degrees(values.max()))
                         Text(Words.degrees(values.min())).foregroundStyle(.secondary)
                     } else { Text(metric == .rain ? Words.millimetres(day.mm) : metric.text(values.max())) }
-                    if metric == .temperature { SkyIcon(sky: sky, day: at?.isDay ?? true, size: 28) }
+                    if metric == .temperature { SkyIcon(sky: sky, day: at?.isDay ?? true, size: 28).contentTransition(.symbolEffect(.replace)) }
                 }
                 .font(.system(size: 36, weight: .semibold))
-                Text(note(at, day, values, zone: weather.timeZone)).font(.system(size: 16, weight: .semibold)).foregroundStyle(.secondary)
+                .contentTransition(.numericText())
+                .lineLimit(1).minimumScaleFactor(0.7)
+                Text(note(at, day, values, zone: weather.timeZone)).font(.system(size: 16, weight: .semibold)).foregroundStyle(.secondary).contentTransition(.numericText())
             }
             Spacer()
             Menu {
-                Picker("Show", selection: $metric) { ForEach(Metric.allCases) { Label($0.title, systemImage: $0.icon).tag($0) } }
+                Picker("Show", selection: $metric.animation(.smooth(duration: 0.5))) { ForEach(Metric.allCases) { Label($0.title, systemImage: $0.icon).tag($0) } }
             } label: {
                 HStack(spacing: 10) { Image(systemName: metric.icon); Image(systemName: "chevron.down").font(.system(size: 13, weight: .bold)) }
                     .font(.system(size: 18, weight: .semibold)).foregroundStyle(.white).padding(.horizontal, 15).frame(height: 40).background(.white.opacity(0.14), in: .capsule)
@@ -132,6 +133,7 @@ struct ConditionsSheet: View {
 private struct DayStrip: View {
     var weather: Weather, day: Day
     var choose: (Day) -> Void
+    @Namespace private var space
 
     var body: some View {
         let zone = weather.timeZone, today = weather.today()?.date ?? .now
@@ -140,12 +142,12 @@ private struct DayStrip: View {
                 HStack(spacing: 0) {
                     ForEach(weather.days) { item in
                         let here = item.date == day.date
-                        Button { withAnimation(.snappy) { choose(item) } } label: {
+                        Button { choose(item) } label: {
                             VStack(spacing: 6) {
                                 Text(Clock.letter(item.date, zone)).font(.system(size: 13, weight: .bold))
                                 Text(Clock.number(item.date, zone)).font(.system(size: 18, weight: .semibold)).frame(width: 36, height: 36)
                                     .foregroundStyle(here ? .black : item.date < today ? .white.opacity(0.45) : .white)
-                                    .background { if here { Circle().fill(Palette.accent) } }
+                                    .background { if here { Circle().fill(Palette.accent).matchedGeometryEffect(id: "day", in: space) } }
                             }
                             .frame(width: 52)
                             .contentShape(.rect)
@@ -159,158 +161,72 @@ private struct DayStrip: View {
                 .padding(.horizontal, 8)
             }
             .scrollIndicators(.hidden)
-            .onAppear { reader.scrollTo(day.id, anchor: weather.days.first { $0.date >= today }?.id == day.id ? .center : .center) }
+            .onAppear { reader.scrollTo(day.id, anchor: .center) }
+            .onChange(of: day.id) { _, id in withAnimation(.smooth(duration: 0.5)) { reader.scrollTo(id, anchor: .center) } }
         }
     }
 }
 
 // MARK: - Charts
 
-private let rightEdge: CGFloat = 46
-
-private func sixHours(_ day: Day) -> [Date] { [0, 6, 12, 18].map { day.date.addingTimeInterval(Double($0) * 3600) } }
-
 private struct DayChart: View {
-    var hours: [Hour], day: Day, metric: Metric, feels: Bool, now: (Date, Hour)?, zone: TimeZone
-    @Binding var picked: Date?
-
-    private struct Point: Identifiable { var date: Date, value: Double; var id: Date { date } }
+    var hours: [Hour], metric: Metric, feels: Bool, now: (Date, Hour)?, day: Day, zone: TimeZone
+    @Binding var picked: Int?
 
     var body: some View {
-        let points = hours.compactMap { h in metric.value(h, feels: feels).map { Point(date: h.date, value: $0) } }
-        let scale = metric.scale(points.map(\.value)), end = day.date.addingTimeInterval(86_400)
-        let here = now.flatMap { n in metric.value(n.1, feels: feels).map { Point(date: n.0, value: $0) } }
-        let past = here.map { h in points.filter { $0.date < h.date } + [h] } ?? [], next = here.map { h in [h] + points.filter { $0.date > h.date } } ?? points
-        let top = points.max { $0.value < $1.value }, bottom = points.min { $0.value < $1.value }, touch = picked.flatMap { p in points.min { abs($0.date.timeIntervalSince(p)) < abs($1.date.timeIntervalSince(p)) } }
-
+        let values = hours.map { metric.value($0, feels: feels) }, known = values.compactMap { $0 }, scale = metric.scale(known)
+        // A value that a source leaves out takes the one before it, so the line has no hole.
+        let full = values.reduce(into: [Double]()) { $0.append($1 ?? $0.last ?? known.first ?? 0) }
+        let part = now.map { $0.0.timeIntervalSince(day.date) / 3600 }
         VStack(spacing: 6) {
-            symbols
-            Chart {
-                if metric == .rain {
-                    ForEach(points.dropLast()) { p in
-                        BarMark(x: .value("Time", p.date.addingTimeInterval(1800)), y: .value(metric.title, p.value), width: 8).foregroundStyle(Palette.rain.gradient).cornerRadius(3)
-                    }
-                } else {
-                    ForEach(points) { p in
-                        AreaMark(x: .value("Time", p.date), yStart: .value("Least", scale.low), yEnd: .value(metric.title, p.value))
-                            .interpolationMethod(.monotone).foregroundStyle(fill(scale).opacity(0.42)).alignsMarkStylesWithPlotArea()
-                    }
-                    ForEach(past) { p in
-                        LineMark(x: .value("Time", p.date), y: .value(metric.title, p.value), series: .value("Part", "past"))
-                            .interpolationMethod(.monotone).foregroundStyle(fill(scale)).lineStyle(.init(lineWidth: 5, lineCap: .round, dash: [7, 10])).alignsMarkStylesWithPlotArea()
-                    }
-                    ForEach(next) { p in
-                        LineMark(x: .value("Time", p.date), y: .value(metric.title, p.value), series: .value("Part", "next"))
-                            .interpolationMethod(.monotone).foregroundStyle(fill(scale)).lineStyle(.init(lineWidth: 5, lineCap: .round)).alignsMarkStylesWithPlotArea()
-                    }
-                }
-                if let n = now?.0 {
-                    RectangleMark(xStart: .value("Start", day.date), xEnd: .value("Now", n)).foregroundStyle(Palette.sheet.opacity(0.52))
-                    RuleMark(x: .value("Now", n)).foregroundStyle(.white.opacity(0.35)).lineStyle(.init(lineWidth: 1))
-                }
-                if touch == nil, metric == .temperature || metric == .wind {
-                    if let top { edge(top, "H", .top) }
-                    if let bottom, metric == .temperature { edge(bottom, "L", .top) }
-                }
-                if touch == nil, metric != .rain, let here { dot(here) }
-                if let touch {
-                    RuleMark(x: .value("Time", touch.date)).foregroundStyle(.white.opacity(0.7)).lineStyle(.init(lineWidth: 1.5))
-                    if metric != .rain { dot(touch) }
-                }
-            }
-            .chartXScale(domain: day.date...end)
-            .chartYScale(domain: scale.low...scale.high)
-            .chartXAxis {
-                AxisMarks(values: sixHours(day)) { mark in
-                    AxisGridLine(stroke: .init(lineWidth: 0.8, dash: [3, 3])).foregroundStyle(.white.opacity(0.2))
-                    AxisValueLabel(anchor: .topLeading) { if let date = mark.as(Date.self) { Text(Clock.hour(date, zone)).font(.system(size: 13, weight: .semibold)) } }
-                }
-            }
-            .chartYAxis {
-                AxisMarks(position: .trailing, values: scale.marks) { mark in
-                    AxisGridLine().foregroundStyle(.white.opacity(0.13))
-                    AxisValueLabel { if let v = mark.as(Double.self) { Text(label(v)).font(.system(size: 13, weight: .semibold)).frame(width: rightEdge - 8, alignment: .leading) } }
-                }
-            }
-            .chartLegend(.hidden)
-            .chartXSelection(value: $picked)
-            .frame(height: 236)
-            .animation(.smooth, value: metric)
+            symbols(part).frame(height: metric == .temperature || metric == .wind ? 24 : 0).opacity(metric == .temperature || metric == .wind ? 1 : 0)
+            Plot(values: full.count > 2 ? full : Array(repeating: 0, count: 25), low: scale.low, high: scale.high, marks: scale.marks, stops: stops(scale.low, scale.high), isBars: metric == .rain,
+                 showsEnds: metric == .temperature || metric == .wind, now: part, nowValue: now.flatMap { metric.value($0.1, feels: feels) }, hourNames: hourNames(day, zone), name: label, picked: $picked)
+                .frame(height: 236)
         }
     }
 
     private func label(_ v: Double) -> String { metric == .temperature ? "\(Int(v))°" : v == v.rounded() ? "\(Int(v))" : String(format: "%.1f", v) }
 
-    private func fill(_ scale: (low: Double, high: Double, marks: [Double])) -> LinearGradient {
+    /// Always 9 colors, so that one day's colors turn into the next one's.
+    private func stops(_ low: Double, _ high: Double) -> [Gradient.Stop] {
+        let ends: [Color]
         switch metric {
-        case .temperature: LinearGradient(stops: Palette.temperatures(scale.low, scale.high), startPoint: .bottom, endPoint: .top)
-        case .uv: LinearGradient(colors: [.green, .yellow, .orange, .red], startPoint: .bottom, endPoint: .top)
-        case .humidity: LinearGradient(colors: [Palette.rain.opacity(0.7), Palette.rain], startPoint: .bottom, endPoint: .top)
-        default: LinearGradient(colors: [Color(red: 0.62, green: 0.68, blue: 0.95), Color(red: 0.80, green: 0.86, blue: 1)], startPoint: .bottom, endPoint: .top)
+        case .temperature: return Palette.temperatures(low, high)
+        case .uv: ends = [.green, .green, .yellow, .yellow, .orange, .orange, .red, .red, .red]
+        case .rain, .humidity: ends = Array(repeating: Palette.rain, count: 9)
+        default: ends = Array(repeating: Color(red: 0.72, green: 0.78, blue: 1), count: 9)
         }
-    }
-
-    @ChartContentBuilder private func dot(_ p: Point) -> some ChartContent {
-        PointMark(x: .value("Time", p.date), y: .value(metric.title, p.value)).symbolSize(150).foregroundStyle(Palette.sheet)
-        PointMark(x: .value("Time", p.date), y: .value(metric.title, p.value)).symbolSize(44).foregroundStyle(.white)
-    }
-
-    @ChartContentBuilder private func edge(_ p: Point, _ name: String, _ side: AnnotationPosition) -> some ChartContent {
-        PointMark(x: .value("Time", p.date), y: .value(metric.title, p.value)).symbolSize(70).foregroundStyle(.white.opacity(0.75))
-            .annotation(position: side, spacing: 3) { Text(name).font(.system(size: 13, weight: .bold)).foregroundStyle(.white.opacity(0.75)) }
+        return ends.enumerated().map { .init(color: $1, location: Double($0) / 8) }
     }
 
     /// The sky each 2 hours over the temperature, or the way of the wind.
-    @ViewBuilder private var symbols: some View {
-        if metric == .temperature || metric == .wind {
-            HStack(spacing: 0) {
-                ForEach(Array(stride(from: 1, to: 24, by: 2)), id: \.self) { i in
-                    let hour = hours[safe: i], old = now.map { n in (hour?.date ?? .distantFuture) < n.0 } ?? false
-                    Group {
-                        if let hour {
-                            if metric == .wind { Image(systemName: "location.north.fill").font(.system(size: 12, weight: .semibold)).rotationEffect(.degrees((hour.windFrom ?? 0) + 180)) } else { SkyIcon(sky: hour.sky, day: hour.isDay, size: 14) }
-                        }
+    private func symbols(_ now: Double?) -> some View {
+        HStack(spacing: 0) {
+            ForEach(0..<12, id: \.self) { k in
+                let i = k * 2 + 1
+                Group {
+                    if let hour = hours[safe: i] {
+                        if metric == .wind { Image(systemName: "location.north.fill").font(.system(size: 12, weight: .semibold)).rotationEffect(.degrees((hour.windFrom ?? 0) + 180)) } else { SkyIcon(sky: hour.sky, day: hour.isDay, size: 14).contentTransition(.symbolEffect(.replace)) }
                     }
-                    .frame(maxWidth: .infinity)
-                    .opacity(old ? 0.45 : 1)
                 }
+                .frame(maxWidth: .infinity)
+                .opacity(Double(i) < now ?? 0 ? 0.45 : 1)
             }
-            .frame(height: 24)
-            .padding(.trailing, rightEdge)
         }
+        .padding(.trailing, Plot.side)
     }
 }
 
+private func hourNames(_ day: Day, _ zone: TimeZone) -> [String] { [0, 6, 12, 18].map { Clock.hour(day.date.addingTimeInterval(Double($0) * 3600), zone) } }
+
 private struct ChanceChart: View {
     var hours: [Hour], day: Day, now: Date?, zone: TimeZone
-    @Binding var picked: Date?
+    @Binding var picked: Int?
 
     var body: some View {
-        Chart {
-            ForEach(hours.dropLast()) { h in
-                BarMark(x: .value("Time", h.date.addingTimeInterval(1800)), y: .value("Chance", h.chance), width: 9).foregroundStyle(Palette.rain.gradient).cornerRadius(3)
-            }
-            if let now {
-                RectangleMark(xStart: .value("Start", day.date), xEnd: .value("Now", now)).foregroundStyle(Palette.sheet.opacity(0.52))
-                RuleMark(x: .value("Now", now)).foregroundStyle(.white.opacity(0.35)).lineStyle(.init(lineWidth: 1))
-            }
-            if let picked { RuleMark(x: .value("Time", picked)).foregroundStyle(.white.opacity(0.7)).lineStyle(.init(lineWidth: 1.5)) }
-        }
-        .chartXScale(domain: day.date...day.date.addingTimeInterval(86_400))
-        .chartYScale(domain: 0...100)
-        .chartXAxis {
-            AxisMarks(values: sixHours(day)) { mark in
-                AxisGridLine(stroke: .init(lineWidth: 0.8, dash: [3, 3])).foregroundStyle(.white.opacity(0.2))
-                AxisValueLabel(anchor: .topLeading) { if let date = mark.as(Date.self) { Text(Clock.hour(date, zone)).font(.system(size: 13, weight: .semibold)) } }
-            }
-        }
-        .chartYAxis {
-            AxisMarks(position: .trailing, values: [0, 25, 50, 75, 100]) { mark in
-                AxisGridLine().foregroundStyle(.white.opacity(0.13))
-                AxisValueLabel { if let v = mark.as(Int.self) { Text("\(v)%").font(.system(size: 13, weight: .semibold)).frame(width: rightEdge - 8, alignment: .leading) } }
-            }
-        }
-        .chartXSelection(value: $picked)
-        .frame(height: 170)
+        Plot(values: hours.count > 2 ? hours.map { Double($0.chance) } : Array(repeating: 0, count: 25), low: 0, high: 100, marks: [0, 25, 50, 75, 100], stops: (0...8).map { .init(color: Palette.rain, location: Double($0) / 8) }, isBars: true,
+             now: now.map { $0.timeIntervalSince(day.date) / 3600 }, hourNames: hourNames(day, zone), name: { "\(Int($0))%" }, picked: $picked)
+            .frame(height: 176)
     }
 }

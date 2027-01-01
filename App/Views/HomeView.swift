@@ -12,6 +12,7 @@ enum Screen: String, Identifiable { case map, cities; var id: String { rawValue 
 
 struct HomeView: View {
     @Environment(WeatherStore.self) private var store
+    @Environment(\.scenePhase) private var phase
     @State private var page: String?
     @State private var detail: Detail?
     @State private var screen: Screen?
@@ -44,6 +45,23 @@ struct HomeView: View {
             }
         }
         .task { await store.wake(); showShot() }
+        .overlay {
+            #if DEBUG
+            if Shots.name == "widgets" { WidgetBoard().ignoresSafeArea() }
+            #endif
+        }
+        .task { // while the app is open, the weather stays fresh by itself
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(120))
+                if phase == .active { await store.refreshAll(force: false) }
+            }
+        }
+        .onOpenURL { url in
+            let id = url.lastPathComponent
+            detail = nil
+            screen = nil
+            if store.pages.contains(where: { $0.id == id }) { page = id }
+        }
         .sheet(item: $detail) { ConditionsSheet(detail: $0) }
         .fullScreenCover(item: $screen) { which in
             switch which {

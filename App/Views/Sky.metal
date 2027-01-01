@@ -101,3 +101,16 @@ static float cloudLayer(float2 uv, float2 scale, float speed, float seed, float 
     base += (hash21(position * 0.731) - 0.5) / 255.0; // no bands in the dark gradients
     return half4(half3(saturate(base)), 1.0);
 }
+
+// A black drop that hangs from the Dynamic Island: two shapes that run into each other like a liquid.
+[[ stitchable ]] half4 drop(float2 position, half4 color, float2 size, float bottom, float y, float radius, float stretch, float join) {
+    float2 p = float2(position.x - size.x * 0.5, position.y);
+    float2 q = float2(max(abs(p.x) - 37.0, 0.0), p.y - (bottom - 18.35));
+    float island = length(q) - 18.35;
+    float ball = (length(float2(p.x, (p.y - y) / stretch)) - radius) / sqrt(max(1.0, stretch));
+    float e = max(join - abs(island - ball), 0.0) / join, d = min(island, ball) - e * e * join * 0.25;
+    float body = saturate(0.5 - d * 3.0);
+    // A thin light on its edge, so that it shows on a night sky too. None on the island itself.
+    float rim = smoothstep(-1.4, -0.3, d) * smoothstep(bottom + 1.0, bottom + 9.0, p.y) * 0.30;
+    return half4(half3(rim * body), body);
+}

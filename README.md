@@ -6,4 +6,4 @@ A weather app for the iPhone (iOS 26 or later), in SwiftUI.
 - "Will it rain?" compares 4 sources hour by hour, and a notice can come before rain starts.
 - A push to this branch builds the app on GitHub and takes its pictures in a simulator.
 
-`Tests/main.swift` checks the data layer: `swiftc App/Model/Models.swift App/Model/OpenMeteo.swift Tests/main.swift -o t && ./t`
+`Tests/main.swift` checks the data layer: `swiftc Shared/Models.swift Shared/OpenMeteo.swift Tests/main.swift -o t && ./t`

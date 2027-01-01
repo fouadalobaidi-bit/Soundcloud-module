@@ -36,7 +36,8 @@ jobs:
           grep -E "(error|warning):" build.log | grep -v "^ld: warning" | sed "s#$GITHUB_WORKSPACE/##" | sort -u > out/diagnostics.txt || true
           if [ "$status" != "0" ]; then tail -60 build.log > out/tail.txt; echo "failed=1" >> "$GITHUB_OUTPUT"; exit 0; fi
           mkdir -p Payload && cp -R build/Build/Products/Release-iphoneos/Sama.app Payload/
-          codesign --force --sign - --timestamp=none Payload/Sama.app
+          codesign --force --sign - --timestamp=none --entitlements Support/Sama.entitlements Payload/Sama.app/PlugIns/SamaWidget.appex
+          codesign --force --sign - --timestamp=none --entitlements Support/Sama.entitlements Payload/Sama.app
           zip -qry out/Sama.ipa Payload
       - name: Take pictures in the simulator
         if: steps.device.outputs.failed != '1'
@@ -46,18 +47,31 @@ jobs:
           NAME="Pro Max" # the newest one on the newest iOS
           ID=$(grep "iPhone .*$NAME (" out/devices.txt | tail -1 | grep -oE '[0-9A-F]{8}-[0-9A-F-]{27}')
           echo "$NAME $ID" | tee out/simulator.txt
-          xcodebuild -project Sama.xcodeproj -scheme Sama -configuration Debug -sdk iphonesimulator -destination "id=$ID" -derivedDataPath sim CODE_SIGNING_ALLOWED=NO build > sim.log 2>&1 || { grep "error:" sim.log > out/sim-errors.txt; exit 0; }
+          SIGN='CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=YES'
+          xcodebuild -project Sama.xcodeproj -scheme Sama -configuration Debug -sdk iphonesimulator -destination "id=$ID" -derivedDataPath sim $SIGN build-for-testing > sim.log 2>&1 || { grep -E "error:" sim.log | sort -u > out/sim-errors.txt; tail -40 sim.log >> out/sim-errors.txt; exit 0; }
           xcrun simctl boot $ID; xcrun simctl bootstatus $ID -b > /dev/null
           xcrun simctl status_bar $ID override --time 9:41 --batteryLevel 80 --wifiBars 3 --cellularBars 4
           xcrun simctl install $ID sim/Build/Products/Debug-iphonesimulator/Sama.app
           xcrun simctl privacy $ID grant location com.fezo.sama
           xcrun simctl location $ID set 33.3406,44.4009
           shot() { f=$1; shift; xcrun simctl launch --terminate-running-process $ID com.fezo.sama -shots YES "$@" > /dev/null; sleep ${WAIT:-9}; xcrun simctl io $ID screenshot /tmp/$f.png > /dev/null 2>&1; sips -Z 1400 -s format jpeg -s formatOptions 82 /tmp/$f.png --out out/$f.jpg > /dev/null; }
-          WAIT=25 shot 01-home
-          shot 02-wet -madeup YES -wet YES
-          shot 03-sheet -shot sheet
-          WAIT=14 shot 04-cities -shot cities
-          WAIT=18 shot 05-map -shot map -metric temperature
+          WAIT=30 shot 01-home
+          shot 02-widgets -shot widgets
+          shot 03-widgets-wet -shot widgets -madeup YES -wet YES -sky n0.6,1,0.8,0
+          shot 04-sheet -shot sheet
+          for t in test1Pull test2Days test3Widget; do
+            xcrun simctl io $ID recordVideo --codec=h264 --force /tmp/$t.mov & REC=$!; sleep 2
+            perl -e 'alarm 420; exec @ARGV' xcodebuild -project Sama.xcodeproj -scheme Sama -configuration Debug -destination "id=$ID" -derivedDataPath sim $SIGN test-without-building -only-testing:SamaUITests/SamaUITests/$t > out/$t.log 2>&1
+            kill -INT $REC; wait $REC
+            avconvert --source /tmp/$t.mov --output out/$t.mp4 --preset Preset1280x720 --replace > /dev/null 2>&1 || cp /tmp/$t.mov out/$t.mov
+            tail -25 out/$t.log > out/$t.txt; rm out/$t.log
+          done
+          mkdir -p out/ui; for f in /tmp/sama-ui/*.png; do sips -Z 1100 -s format jpeg $f --out out/ui/$(basename $f .png).jpg > /dev/null; done; cp /tmp/sama-ui/*.txt out/ui/
+          # the same with Bold Text, as on his iPhone
+          xcrun simctl spawn $ID defaults write com.apple.Accessibility EnhancedTextLegibilityEnabled -bool true
+          shot 05-bold-home
+          shot 06-bold-sheet -shot sheet
+          shot 07-bold-widgets -shot widgets
           curl -s "https://api.open-meteo.com/v1/forecast?latitude=33.34&longitude=44.40&timezone=auto&timeformat=unixtime&past_days=1&forecast_days=10&current=temperature_2m,apparent_temperature,weather_code,is_day,precipitation,wind_speed_10m,wind_gusts_10m,wind_direction_10m,relative_humidity_2m,pressure_msl,cloud_cover&hourly=temperature_2m,apparent_temperature,weather_code,is_day,precipitation_probability,precipitation,wind_speed_10m,wind_gusts_10m,wind_direction_10m,relative_humidity_2m,uv_index,visibility,pressure_msl,dew_point_2m,cloud_cover&daily=sunrise,sunset,weather_code" > out/base.json
           DATA=$(xcrun simctl get_app_container $ID com.fezo.sama data); ls -la "$DATA/Library/Caches" > out/caches.txt; cp "$DATA"/Library/Caches/weather-*.json out/ 2>/dev/null
           ls ~/Library/Logs/DiagnosticReports 2>/dev/null | grep -i sama >> out/caches.txt; cat ~/Library/Logs/DiagnosticReports/Sama* 2>/dev/null | head -c 20000 > out/crash.txt

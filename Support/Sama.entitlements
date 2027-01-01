@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Shared by the app and its widget. The tool that signs the app puts its own team in place of SAMATEAMID. -->
+	<key>keychain-access-groups</key>
+	<array><string>SAMATEAMID.com.fezo.sama.shared</string></array>
+</dict>
+</plist>

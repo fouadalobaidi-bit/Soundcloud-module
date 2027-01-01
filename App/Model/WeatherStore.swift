@@ -1,5 +1,6 @@
 import SwiftUI
 import CoreLocation
+import WidgetKit
 
 @MainActor @Observable
 final class WeatherStore {
@@ -15,6 +16,7 @@ final class WeatherStore {
         didSet {
             guard source != oldValue else { return }
             defaults.set(source.rawValue, forKey: Keys.source)
+            share()
             Task { await refreshAll(force: true) }
         }
     }
@@ -51,6 +53,16 @@ final class WeatherStore {
     private func keep() {
         defaults.set(try? JSONEncoder().encode(saved), forKey: Keys.places)
         if let here { defaults.set(try? JSONEncoder().encode(here), forKey: Keys.here) }
+        share()
+    }
+
+    /// Hands the places and their weather to the widget, and has it draw them.
+    private func share() {
+        let state = Vault.State(here: here, saved: saved, source: source, weather: weather.filter { id, w in w.source == source && pages.prefix(6).contains { $0.id == id } })
+        Task.detached(priority: .utility) {
+            Vault.write(state)
+            WidgetCenter.shared.reloadAllTimelines()
+        }
     }
 
     func add(_ place: Place) {
@@ -106,13 +118,17 @@ final class WeatherStore {
         if !force, let old = weather[place.id], old.source == source, Date.now.timeIntervalSince(old.fetched) < 10 * 60 { return }
         busy.insert(place.id)
         defer { busy.remove(place.id) }
+        let source = source
         do {
-            let new = try await OpenMeteo.weather(for: place, source: source)
+            // A task of its own: a view that goes away, or a finger that lets go, does not stop it half way.
+            let new = try await Task { try await OpenMeteo.weather(for: place, source: source) }.value
             withAnimation(.smooth) { weather[place.id] = new }
             problems[place.id] = nil
             Self.cache(new, place)
             if place.id == pages.first?.id { RainAlerts.plan(new, place: place, on: rainAlerts) }
+            share()
         } catch is CancellationError {
+        } catch let error as URLError where error.code == .cancelled {
         } catch {
             #if DEBUG
             if Shots.isOn, weather[place.id] == nil { weather[place.id] = Shots.weather(); return }
