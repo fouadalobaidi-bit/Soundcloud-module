@@ -7,6 +7,8 @@ enum Shots {
     static let isOn = UserDefaults.standard.bool(forKey: "shots")
     static let name = UserDefaults.standard.string(forKey: "shot")
     static let scroll = UserDefaults.standard.string(forKey: "scroll")
+    /// An app that never rests makes the test wait.
+    static let isStill = UserDefaults.standard.bool(forKey: "still")
     static let isMadeUp = UserDefaults.standard.bool(forKey: "madeup")
     static let metric = UserDefaults.standard.string(forKey: "metric").flatMap(Metric.init)
     static let cities = [Place(name: "Erbil", region: "Iraq", latitude: 36.19, longitude: 44.01), Place(name: "London", region: "United Kingdom", latitude: 51.51, longitude: -0.13), Place(name: "Tokyo", region: "Japan", latitude: 35.69, longitude: 139.69)]

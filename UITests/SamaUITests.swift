@@ -16,7 +16,7 @@ final class SamaUITests: XCTestCase {
     }
 
     func test1Pull() {
-        app.launchArguments = ["-shots", "YES"]
+        app.launchArguments = ["-shots", "YES", "-still", "YES"]
         app.launch()
         XCTAssertTrue(app.staticTexts["Next 24 hours"].waitForExistence(timeout: 60))
         sleep(2)
@@ -37,7 +37,7 @@ final class SamaUITests: XCTestCase {
     }
 
     func test2Days() {
-        app.launchArguments = ["-shots", "YES", "-shot", "sheet"]
+        app.launchArguments = ["-shots", "YES", "-still", "YES", "-shot", "sheet"]
         app.launch()
         XCTAssertTrue(app.staticTexts["Chance of rain"].waitForExistence(timeout: 60))
         sleep(2)
@@ -50,15 +50,13 @@ final class SamaUITests: XCTestCase {
 
     func test3Widget() {
         let board = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        app.launchArguments = ["-shots", "YES"]
+        app.launchArguments = ["-shots", "YES", "-still", "YES"]
         app.launch()
         _ = app.staticTexts["Next 24 hours"].waitForExistence(timeout: 60)
         sleep(3)
         XCUIDevice.shared.press(.home)
-        sleep(2)
-        board.swipeLeft()
-        sleep(1)
-        board.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.72)).press(forDuration: 2.5)
+        sleep(3)
+        board.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.60)).press(forDuration: 2.5)
         sleep(2)
         save("w1", board.debugDescription)
         let edit = board.buttons["Edit"]

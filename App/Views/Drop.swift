@@ -12,11 +12,11 @@ struct Drop: View {
             Goo(bottom: bottom, y: slide.isFree ? bottom + 2 - 18 * (1 - slide.tail) : fall.y, radius: slide.isFree ? 7 : fall.radius, stretch: slide.isFree ? 1 : fall.stretch, join: slide.isFree ? 8 + 20 * slide.tail : fall.join)
                 .opacity(slide.isFree ? (slide.tail > 0.01 ? 1 : 0) : q > 0.015 ? 1 : 0)
             if slide.isFree {
-                Rays(part: 8, isTurning: slide.isBusy)
+                Rays(part: 8, isTurning: true)
                     .opacity(slide.fade)
                     .frame(width: 52, height: 52)
                     .background { Circle().fill(.black).opacity(slide.ink) }
-                    .glassEffect(.regular, in: .circle)
+                    .glassEffect(.regular.tint(.white.opacity(0.14)), in: .circle)
                     .scaleEffect(x: slide.wide, y: slide.high)
                     .position(x: Goo.width / 2, y: slide.ball)
             } else {

@@ -63,7 +63,7 @@ jobs:
             xcrun simctl io $ID recordVideo --codec=h264 --force /tmp/$t.mov & REC=$!; sleep 2
             perl -e 'alarm 420; exec @ARGV' xcodebuild -project Sama.xcodeproj -scheme Sama -configuration Debug -destination "id=$ID" -derivedDataPath sim $SIGN test-without-building -only-testing:SamaUITests/SamaUITests/$t > out/$t.log 2>&1
             kill -INT $REC; wait $REC
-            avconvert --source /tmp/$t.mov --output out/$t.mp4 --preset Preset1280x720 --replace > /dev/null 2>&1 || cp /tmp/$t.mov out/$t.mov
+            avconvert --source /tmp/$t.mov --output out/$t.mp4 --preset Preset960x540 --replace > /dev/null 2>&1 || echo "no film" >> out/sim-errors.txt
             tail -25 out/$t.log > out/$t.txt; rm out/$t.log
           done
           mkdir -p out/ui; for f in /tmp/sama-ui/*.png; do sips -Z 1100 -s format jpeg $f --out out/ui/$(basename $f .png).jpg > /dev/null; done; cp /tmp/sama-ui/*.txt out/ui/

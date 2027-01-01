@@ -108,9 +108,10 @@ struct CityPage: View {
             await store.refresh(place, force: true)
             _ = await least
             slide.news += 1
-            withAnimation(.easeIn(duration: 0.30)) { (slide.ball, slide.wide, slide.high, slide.fade) = (island - 6, 0.22, 0.34, 0) }
+            withAnimation(.easeIn(duration: 0.26)) { (slide.ball, slide.wide, slide.high, slide.fade) = (island - 6, 0.22, 0.34, 0) }
+            try? await Task.sleep(for: .seconds(0.14)) // the drop leaves first, and then the page moves up
             withAnimation(.smooth(duration: 0.45)) { slide.isBusy = false }
-            try? await Task.sleep(for: .seconds(0.31))
+            try? await Task.sleep(for: .seconds(0.16))
             slide.isFree = false
         }
     }
@@ -174,7 +175,7 @@ private struct Head: View {
                             GlassFigure(text: Words.degrees(now.temp), size: 124).padding(.top, 16)
                             VStack(spacing: 2) {
                                 Text(Words.condition(code: now.code, day: now.isDay)).font(.system(size: 21, weight: .semibold))
-                                Text("H:\(Words.degrees(day?.high)) L:\(Words.degrees(day?.low))  ·  Feels like \(Words.degrees(now.feels))").font(.system(size: 16, weight: .medium)).foregroundStyle(.white.opacity(0.86)).lineLimit(1).minimumScaleFactor(0.7)
+                                Text("H:\(Words.degrees(day?.high)) L:\(Words.degrees(day?.low))  ·  Feels like \(Words.degrees(now.feels))").font(.system(size: 16, weight: .medium)).foregroundStyle(.white.opacity(0.86)).lineLimit(1).fixedSize()
                             }
                             .shadow(color: .black.opacity(0.3), radius: 4, y: 1)
                         }
