@@ -271,6 +271,14 @@ struct Weather: Codable {
         return -sin(min(1, away / max(0.1, night)) * .pi)
     }
 
+    /// Without the hours that a widget never shows, so that it is quick to read and takes little memory.
+    func trimmed(at date: Date = .now) -> Weather {
+        var w = self
+        w.hours = hours.filter { $0.date > date.addingTimeInterval(-3 * 3600) && $0.date < date.addingTimeInterval(36 * 3600) }
+        w.days = Array(days.filter { $0.date > date.addingTimeInterval(-2 * 86_400) }.prefix(9))
+        return w
+    }
+
     static let alert = 30
 
     func outlook(at date: Date = .now, hours count: Int = 12) -> Outlook? {

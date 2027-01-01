@@ -35,6 +35,7 @@ final class WeatherStore {
     enum Keys { static let places = "places", here = "here", source = "source", alerts = "rainAlerts" }
     private let defaults = UserDefaults.standard
     private let locator = Locator()
+    private var handing: Task<Void, Never>?
 
     var pages: [Place] { (here.map { [$0] } ?? []) + saved }
 
@@ -58,8 +59,12 @@ final class WeatherStore {
 
     /// Hands the places and their weather to the widget, and has it draw them.
     private func share() {
-        let state = Vault.State(here: here, saved: saved, source: source, weather: weather.filter { id, w in w.source == source && pages.prefix(6).contains { $0.id == id } })
-        Task.detached(priority: .utility) {
+        let state = Vault.State(here: here, saved: saved, source: source, weather: weather.filter { id, w in w.source == source && pages.prefix(4).contains { $0.id == id } }.mapValues { $0.trimmed() })
+        handing?.cancel()
+        handing = Task.detached(priority: .utility) {
+            // Several changes at once (a place, its weather) make one drawing of the widget.
+            try? await Task.sleep(for: .seconds(0.8))
+            guard !Task.isCancelled else { return }
             Vault.write(state)
             WidgetCenter.shared.reloadAllTimelines()
         }

@@ -17,8 +17,8 @@ enum Vault {
 
     /// The group that this install can use, and whether the other half can read it too.
     static let group: (name: String?, isShared: Bool) = {
-        let probe = "probe"
-        SecItemDelete(query(probe, nil) as CFDictionary)
+        // A name of its own: the app and the widget may look for the group at the same moment.
+        let probe = "probe-" + UUID().uuidString
         var result: CFTypeRef?
         let add = query(probe, nil).merging([kSecValueData as String: Data([1]), kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlock, kSecReturnAttributes as String: true]) { $1 }
         guard SecItemAdd(add as CFDictionary, &result) == errSecSuccess, let own = (result as? [String: Any])?[kSecAttrAccessGroup as String] as? String else { return (nil, false) }
@@ -38,19 +38,29 @@ enum Vault {
         return q
     }
 
-    static func read() -> State? {
-        guard let name = group.name else { return nil }
-        var result: CFTypeRef?
-        let q = query("state", name).merging([kSecReturnData as String: true, kSecMatchLimit as String: kSecMatchLimitOne]) { $1 }
-        guard SecItemCopyMatching(q as CFDictionary, &result) == errSecSuccess, let packed = result as? Data, let data = try? (packed as NSData).decompressed(using: .zlib) as Data else { return nil }
-        return try? JSONDecoder().decode(State.self, from: data)
+    static func read() -> State? { data("state").flatMap { try? JSONDecoder().decode(State.self, from: $0) } }
+    static func write(_ state: State) { if let data = try? JSONEncoder().encode(state) { put(data, "state") } }
+
+    /// How the widget's last update went, for the settings of the app.
+    struct Report: Codable { var date: Date; var seconds: Double; var text: String }
+    static var report: Report? {
+        get { data("report").flatMap { try? JSONDecoder().decode(Report.self, from: $0) } }
+        set { if let newValue, let data = try? JSONEncoder().encode(newValue) { put(data, "report") } }
     }
 
-    static func write(_ state: State) {
-        guard let name = group.name, let data = try? JSONEncoder().encode(state), let packed = try? (data as NSData).compressed(using: .zlib) as Data else { return }
-        let q = query("state", name) as CFDictionary
+    private static func data(_ account: String) -> Data? {
+        guard let name = group.name else { return nil }
+        var result: CFTypeRef?
+        let q = query(account, name).merging([kSecReturnData as String: true, kSecMatchLimit as String: kSecMatchLimitOne]) { $1 }
+        guard SecItemCopyMatching(q as CFDictionary, &result) == errSecSuccess, let packed = result as? Data else { return nil }
+        return try? (packed as NSData).decompressed(using: .zlib) as Data
+    }
+
+    private static func put(_ data: Data, _ account: String) {
+        guard let name = group.name, let packed = try? (data as NSData).compressed(using: .zlib) as Data else { return }
+        let q = query(account, name) as CFDictionary
         if SecItemUpdate(q, [kSecValueData as String: packed] as CFDictionary) == errSecItemNotFound {
-            SecItemAdd(query("state", name).merging([kSecValueData as String: packed, kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlock]) { $1 } as CFDictionary, nil)
+            SecItemAdd(query(account, name).merging([kSecValueData as String: packed, kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlock]) { $1 } as CFDictionary, nil)
         }
     }
 }

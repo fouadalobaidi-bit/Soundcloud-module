@@ -126,6 +126,7 @@ struct SettingsView: View {
 
     var body: some View {
         @Bindable var store = store
+        let report = Vault.report
         NavigationStack {
             Form {
                 Section {
@@ -140,6 +141,10 @@ struct SettingsView: View {
                 Section {
                     Toggle("Tell me before it rains", isOn: $store.rainAlerts)
                 } footer: { Text("One notice, about 45 minutes before rain reaches your first city. iOS decides how often Sama can check in the background, so open the app now and then.") }
+                Section {
+                    LabeledContent("Shares data with the app", value: Vault.group.isShared ? "Yes" : "No")
+                    if let report { LabeledContent(report.text, value: Clock.time(report.date, .current)) }
+                } header: { Text("Widget") } footer: { Text(Vault.group.isShared ? "The widget shows what the app shows." : "This install keeps the two apart, so the widget gets its weather by itself.") }
                 Section { Link("Weather data by Open-Meteo.com", destination: URL(string: "https://open-meteo.com/")!) } footer: { Text("Air quality: CAMS, by Open-Meteo.") }
             }
             .tint(Palette.accent)

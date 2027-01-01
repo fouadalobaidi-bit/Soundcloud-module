@@ -9,6 +9,7 @@ struct WidgetMoment {
     var weather: Weather?
     var problem: String?
     var isHere = true
+    var canRefresh = false
 }
 
 struct WeatherWidgetView: View {
@@ -64,9 +65,9 @@ struct HomeFace: View {
         }
     }
 
-    private var refresh: some View {
+    @ViewBuilder private var refresh: some View {
         #if WIDGET
-        Button(intent: RefreshWeather()) { mark }.buttonStyle(.plain)
+        if moment.canRefresh { Button(intent: RefreshWeather()) { mark }.buttonStyle(.plain).accessibilityLabel("Refresh") }
         #else
         mark
         #endif

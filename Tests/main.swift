@@ -44,6 +44,16 @@ check(out.top == 60 && abs(out.mm - 2) < 0.01, "Google counts when it is higher 
 check(out.end == hour0.addingTimeInterval(5 * 3600), "it ends after 2 hours")
 check(plain.outlook(at: now) == nil, "no sources, no answer")
 
+// Work that is late, and cannot be stopped, holds nobody up.
+let began = Date()
+let late: Int? = await within(0.3) { await withCheckedContinuation { c in DispatchQueue.global().asyncAfter(deadline: .now() + 2) { c.resume(returning: 1) } } }
+check(late == nil && Date().timeIntervalSince(began) < 1, "a late answer is left behind after 0.3 s")
+let early: Int? = await within(2) { 7 }
+check(early == 7, "an answer in time is taken")
+let small = wet.trimmed(at: now)
+check(small.outlook(at: now) == wet.outlook(at: now) && small.upcomingHours(at: now, count: 24) == wet.upcomingHours(at: now, count: 24), "the trimmed weather says the same")
+check(small.today(at: now) == wet.today(at: now) && small.upcomingDays(at: now).prefix(5) == wet.upcomingDays(at: now).prefix(5), "and has the same days")
+
 // Save and load.
 let back = try JSONDecoder().decode(Weather.self, from: JSONEncoder().encode(wet))
 check(back.hours.count == wet.hours.count && back.rain == wet.rain, "saved and read back")

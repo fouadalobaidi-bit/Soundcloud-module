@@ -73,46 +73,76 @@ enum SkyPicture {
         return out
     }
 
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var last: [(key: String, image: CGImage)] = []
+
+    /// A view is asked for its content more than once, so the last few pictures stay.
+    static func kept(_ look: SkyLook, width: Int, height: Int, seed: Double) -> CGImage? {
+        lock.lock()
+        defer { lock.unlock() }
+        let key = "\(look) \(width) \(height) \(seed)"
+        if let old = last.first(where: { $0.key == key }) { return old.image }
+        guard let new = image(look, width: width, height: height, seed: seed) else { return nil }
+        last = last.suffix(5) + [(key, new)]
+        return new
+    }
+
     static func image(_ look: SkyLook, width: Int, height: Int, seed: Double = 0) -> CGImage? {
         guard let data = CGDataProvider(data: Data(pixels(look, width: width, height: height, seed: seed)) as CFData) else { return nil }
         return CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: width * 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: .init(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue), provider: data, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
     }
 }
 
-/// The still sky: the picture, with crisp stars or rain over it.
+/// The still sky: a small picture of the colors and clouds, with stars or rain as shapes over it.
+///
+/// No `Canvas` here. A widget would keep each one as a full picture for each hour to come, and iOS stops a widget that takes about 30 MB.
 struct StillSky: View {
     var look: SkyLook
     var seed = 0.0
 
     var body: some View {
         GeometryReader { box in
-            let size = box.size, k = min(1, 190 / max(1, max(size.width, size.height)))
+            let size = box.size, k = min(1, 150 / max(1, max(size.width, size.height)))
+            let night = min(1, max(0, (-look.sun - 0.02) / 0.23)) * (1 - min(1, max(0, (look.cover - 0.3) / 0.5)))
             ZStack {
-                if size.width > 1, let image = SkyPicture.image(look, width: max(24, Int(size.width * k)), height: max(24, Int(size.height * k)), seed: seed) {
+                if size.width > 1, let image = SkyPicture.kept(look, width: max(24, Int(size.width * k)), height: max(24, Int(size.height * k)), seed: seed) {
                     Image(decorative: image, scale: 1).resizable().interpolation(.high)
                 }
-                Canvas { c, size in
-                    let count = Int(size.width * size.height / 900), night = min(1, max(0, (-look.sun - 0.02) / 0.23)) * (1 - min(1, max(0, (look.cover - 0.3) / 0.5)))
-                    var n = 0.137
-                    let next = { () -> CGFloat in n = (n * 9301.7 + 0.49297).truncatingRemainder(dividingBy: 1); return CGFloat(n) }
-                    if night > 0.02 {
-                        for _ in 0..<count {
-                            let x = next() * size.width, y = next() * size.height * 0.72, r = 0.35 + next() * 0.55
-                            c.fill(Path(ellipseIn: CGRect(x: x - r, y: y - r, width: 2 * r, height: 2 * r)), with: .color(.white.opacity(night * (0.25 + 0.6 * next()) * (1 - y / size.height))))
-                        }
-                    }
-                    if look.rain > 0.05 {
-                        for _ in 0..<Int(Double(count) * 0.7 * look.rain) {
-                            let x = next() * size.width, y = next() * size.height, l = 7 + next() * 12
-                            var p = Path()
-                            p.move(to: CGPoint(x: x, y: y))
-                            p.addLine(to: CGPoint(x: x - l * 0.10, y: y + l))
-                            c.stroke(p, with: .linearGradient(Gradient(colors: [.white.opacity(0), .white.opacity(0.26)]), startPoint: CGPoint(x: x, y: y), endPoint: CGPoint(x: x, y: y + l)), style: .init(lineWidth: 0.9, lineCap: .round))
-                        }
-                    }
-                }
+                if night > 0.02 { ForEach(0..<3, id: \.self) { i in Stars(group: i).fill(.white.opacity(night * [0.22, 0.42, 0.75][i])) } }
+                if look.rain > 0.05 { Streaks(amount: look.rain).stroke(.white.opacity(0.17), style: .init(lineWidth: 0.9, lineCap: .round)) }
             }
         }
         .accessibilityHidden(true)
+    }
+}
+
+/// The same numbers each time, so that the sky stays as it is from one drawing to the next.
+private struct Dice {
+    var n: Double
+    mutating func next() -> CGFloat { n = (n * 9301.7 + 0.49297).truncatingRemainder(dividingBy: 1); return CGFloat(n) }
+}
+
+private struct Stars: Shape {
+    var group: Int
+    func path(in box: CGRect) -> Path {
+        var p = Path(), dice = Dice(n: 0.137 + Double(group) * 0.211)
+        for _ in 0..<min(46, Int(box.width * box.height / 2800)) {
+            let x = dice.next() * box.width, y = dice.next() * dice.next() * box.height * 0.95, r = 0.32 + dice.next() * 0.22 + CGFloat(group) * 0.12
+            p.addEllipse(in: CGRect(x: box.minX + x - r, y: box.minY + y - r, width: 2 * r, height: 2 * r))
+        }
+        return p
+    }
+}
+
+private struct Streaks: Shape {
+    var amount: Double
+    func path(in box: CGRect) -> Path {
+        var p = Path(), dice = Dice(n: 0.377)
+        for _ in 0..<min(90, Int(box.width * box.height / 1300 * amount)) {
+            let x = dice.next() * box.width, y = dice.next() * box.height, l = 6 + dice.next() * 11
+            p.move(to: CGPoint(x: box.minX + x, y: box.minY + y))
+            p.addLine(to: CGPoint(x: box.minX + x - l * 0.10, y: box.minY + y + l))
+        }
+        return p
     }
 }

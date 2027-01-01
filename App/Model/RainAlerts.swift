@@ -46,7 +46,7 @@ enum RainAlerts {
         guard let place = WeatherStore.lastPlace(), let weather = try? await OpenMeteo.weather(for: place, source: WeatherStore.lastSource()) else { return }
         plan(weather, place: place, on: true)
         var state = Vault.read() ?? .init()
-        state.weather[place.id] = weather
+        state.weather[place.id] = weather.trimmed()
         Vault.write(state)
         WidgetCenter.shared.reloadAllTimelines()
     }

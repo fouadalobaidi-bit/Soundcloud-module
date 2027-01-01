@@ -26,6 +26,33 @@ struct Reply: Decodable {
     var daily: Columns?
 }
 
+/// Gives one answer and drops the ones that come after it.
+private final class Once<T>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var waiting: CheckedContinuation<T?, Never>?
+    init(_ c: CheckedContinuation<T?, Never>) { waiting = c }
+
+    func give(_ value: T?) {
+        lock.lock()
+        let c = waiting
+        waiting = nil
+        lock.unlock()
+        c?.resume(returning: value)
+    }
+}
+
+/// The result of `work`, or nil when it takes longer. It does not wait for work that cannot be stopped.
+func within<T>(_ seconds: Double, _ work: @escaping () async -> T?) async -> T? {
+    await withCheckedContinuation { c in
+        let once = Once<T>(c), task = Task { once.give(await work()) }
+        Task {
+            try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+            once.give(nil)
+            task.cancel()
+        }
+    }
+}
+
 enum OpenMeteo {
     // MARK: Requests
 
@@ -59,20 +86,21 @@ enum OpenMeteo {
         ]) { _, new in new }
     }
 
-    static func weather(for place: Place, source: Source) async throws -> Weather {
+    /// The forecast itself must come. The other parts (Google, the 4 rain sources, the air) have `patience` seconds, and the weather comes without what is late.
+    static func weather(for place: Place, source: Source, patience: Double = 12, rainHours: Int = 48) async throws -> Weather {
         let here = at(place.latitude, place.longitude)
         let span = ["past_days": "1", "forecast_days": "10"]
         async let base = get("api.open-meteo.com", "/v1/forecast", baseQuery(place), as: Reply.self)
-        async let chosen: Reply? = {
+        async let chosen: Reply? = within(patience) {
             if source == .google {
                 return try? await get("ensemble-api.open-meteo.com", "/v1/ensemble", here.merging(span) { _, n in n }.merging(["models": "google_weathernext3_ensemble_mean", "hourly": "temperature_2m,precipitation,cloud_cover,wind_speed_10m,wind_direction_10m"]) { _, n in n }, as: Reply.self)
             }
             guard let model = source.model else { return nil }
             return try? await get("api.open-meteo.com", "/v1/forecast", here.merging(span) { _, n in n }.merging(["models": model, "hourly": "temperature_2m,apparent_temperature,weather_code,precipitation,cloud_cover,wind_speed_10m,wind_direction_10m"]) { _, n in n }, as: Reply.self)
-        }()
-        async let runs: Reply? = try? await get("ensemble-api.open-meteo.com", "/v1/ensemble", here.merging(["models": "ecmwf_ifs025,gfs_seamless,icon_seamless", "hourly": "precipitation", "forecast_hours": "48"]) { _, n in n }, as: Reply.self)
-        async let googleRain: Reply? = try? await get("ensemble-api.open-meteo.com", "/v1/ensemble", here.merging(["models": "google_weathernext3_ensemble_mean", "hourly": "precipitation,precipitation_p25,precipitation_p50,precipitation_p75,precipitation_p90", "forecast_days": "10"]) { _, n in n }, as: Reply.self)
-        async let air: Reply? = try? await get("air-quality-api.open-meteo.com", "/v1/air-quality", here.merging(["current": "us_aqi,pm2_5,pm10,dust"]) { _, n in n }, as: Reply.self)
+        }
+        async let runs: Reply? = within(patience) { try? await get("ensemble-api.open-meteo.com", "/v1/ensemble", here.merging(["models": "ecmwf_ifs025,gfs_seamless,icon_seamless", "hourly": "precipitation", "forecast_hours": String(rainHours)]) { _, n in n }, as: Reply.self) }
+        async let googleRain: Reply? = within(patience) { try? await get("ensemble-api.open-meteo.com", "/v1/ensemble", here.merging(["models": "google_weathernext3_ensemble_mean", "hourly": "precipitation,precipitation_p25,precipitation_p50,precipitation_p75,precipitation_p90", "forecast_days": "10"]) { _, n in n }, as: Reply.self) }
+        async let air: Reply? = within(patience) { try? await get("air-quality-api.open-meteo.com", "/v1/air-quality", here.merging(["current": "us_aqi,pm2_5,pm10,dust"]) { _, n in n }, as: Reply.self) }
 
         let rain = rainSources(runs: await runs?.hourly, google: await googleRain?.hourly)
         return try build(base: try await base, chosen: await chosen?.hourly, source: source, rain: rain, air: await air?.current, at: .now)

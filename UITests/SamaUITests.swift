@@ -48,45 +48,48 @@ final class SamaUITests: XCTestCase {
         save("days")
     }
 
+    /// Adds widgets to the Home Screen as a person does. The pages of the gallery: small, medium and large of the one, then of the other.
     func test3Widget() {
         let board = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         app.launchArguments = ["-shots", "YES", "-still", "YES"]
         app.launch()
-        _ = app.staticTexts["Next 24 hours"].waitForExistence(timeout: 60)
-        sleep(3)
+        _ = app.staticTexts["Next 24 hours"].waitForExistence(timeout: 90)
+        sleep(4)
         XCUIDevice.shared.press(.home)
         sleep(3)
         board.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.60)).press(forDuration: 2.5)
         sleep(2)
-        save("w1", board.debugDescription)
+        add(2, "large", board)
+        add(4, "city", board)
+        XCUIDevice.shared.press(.home)
+        sleep(25)
+        save("home", board.debugDescription)
+        board.buttons["Refresh"].firstMatch.tap()
+        sleep(1)
+        save("tapped")
+        sleep(10)
+        save("refreshed")
+    }
+
+    private func add(_ page: Int, _ name: String, _ board: XCUIApplication) {
         let edit = board.buttons["Edit"]
-        if edit.waitForExistence(timeout: 5) { edit.tap(); sleep(1); save("w2", board.debugDescription) }
+        if edit.waitForExistence(timeout: 5) { edit.tap(); sleep(1) }
         let add = board.buttons["Add Widget"]
-        guard add.waitForExistence(timeout: 5) else { return }
+        guard add.waitForExistence(timeout: 5) else { save(name + "-no-gallery", board.debugDescription); return }
         add.tap()
-        sleep(4)
-        save("w3", board.debugDescription)
+        sleep(3)
         let search = board.searchFields.firstMatch
         if search.waitForExistence(timeout: 5) { search.tap(); sleep(1); search.typeText("Sama"); sleep(3) }
-        save("w4", board.debugDescription)
-        let hit = board.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Sama' AND NOT (elementType == 49)")).allElementsBoundByIndex.last { $0.isHittable }
-        hit?.tap()
-        sleep(5)
-        save("w5", board.debugDescription)
-        board.swipeLeft()
-        sleep(2)
-        board.swipeLeft() // the large one
-        sleep(4)
-        save("w6", board.debugDescription)
-        let put = board.buttons.matching(NSPredicate(format: "label CONTAINS 'Add Widget'")).allElementsBoundByIndex.last { $0.isHittable }
-        put?.tap()
+        board.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Sama' AND NOT (elementType == 49)")).allElementsBoundByIndex.last { $0.isHittable }?.tap()
         sleep(3)
-        sleep(8)
-        let allow = board.buttons["Allow"]
-        if allow.waitForExistence(timeout: 5) { allow.tap() }
+        for _ in 0..<page { board.swipeLeft(); sleep(1) }
         sleep(4)
-        XCUIDevice.shared.press(.home)
-        sleep(20)
-        save("w7", board.debugDescription)
+        save(name + "-gallery")
+        board.buttons.matching(NSPredicate(format: "label CONTAINS 'Add Widget'")).allElementsBoundByIndex.last { $0.isHittable }?.tap()
+        sleep(5)
+        let allow = board.buttons["Allow"]
+        if allow.waitForExistence(timeout: 4) { allow.tap() }
+        sleep(4)
+        save(name + "-added")
     }
 }

@@ -5,77 +5,41 @@ import CoreLocation
 
 @main
 struct SamaWidgets: WidgetBundle {
-    var body: some Widget { SamaWidget() }
+    var body: some Widget {
+        NowWidget()
+        CityWidget()
+    }
 }
 
-struct SamaWidget: Widget {
+private let families: [WidgetFamily] = [.systemSmall, .systemMedium, .systemLarge, .accessoryCircular, .accessoryRectangular, .accessoryInline]
+
+private struct Face: View {
+    var entry: WeatherEntry
+    var body: some View {
+        WeatherWidgetView(moment: entry.moment)
+            .widgetURL(URL(string: "sama://city/" + (entry.moment.place?.id.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? "")))
+    }
+}
+
+/// The widget for each day: it shows what the app shows first. It has no settings, so iOS can draw it with no step before it.
+struct NowWidget: Widget {
     var body: some WidgetConfiguration {
-        AppIntentConfiguration(kind: "SamaWeather", intent: WeatherSettings.self, provider: Provider()) { entry in
-            WeatherWidgetView(moment: entry.moment)
-                .widgetURL(URL(string: "sama://city/" + (entry.moment.place?.id.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? "")))
-        }
-        .configurationDisplayName("Weather")
-        .description("The weather now, the next hours, and whether it will rain.")
-        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .accessoryCircular, .accessoryRectangular, .accessoryInline])
-        .contentMarginsDisabled()
+        StaticConfiguration(kind: "SamaNow", provider: NowProvider()) { Face(entry: $0) }
+            .configurationDisplayName("Weather")
+            .description("The weather where you are, the next hours, and whether it will rain.")
+            .supportedFamilies(families)
+            .contentMarginsDisabled()
     }
 }
 
-// MARK: - Settings
-
-struct WeatherSettings: WidgetConfigurationIntent {
-    static let title: LocalizedStringResource = "Weather"
-    static let description = IntentDescription("Leave the city empty to follow your location.")
-
-    @Parameter(title: "City") var city: City?
-    @Parameter(title: "Source", default: .app) var source: WidgetSource
-}
-
-enum WidgetSource: String, AppEnum {
-    case app, google, auto, ecmwf, gfs, icon
-    static let typeDisplayRepresentation: TypeDisplayRepresentation = "Source"
-    static let caseDisplayRepresentations: [WidgetSource: DisplayRepresentation] = [.app: "Same as the app", .google: "Google", .auto: "Best mix", .ecmwf: "ECMWF", .gfs: "GFS", .icon: "ICON"]
-}
-
-struct City: AppEntity {
-    static let typeDisplayRepresentation: TypeDisplayRepresentation = "City"
-    static let defaultQuery = CityQuery()
-
-    /// All that is needed to find the city again.
-    var id: String
-    var place: Place
-
-    init(_ place: Place) {
-        self.place = place
-        id = [String(place.latitude), String(place.longitude), place.name, place.region].joined(separator: "|")
-    }
-
-    init?(id: String) {
-        let parts = id.split(separator: "|", omittingEmptySubsequences: false).map(String.init)
-        guard parts.count == 4, let latitude = Double(parts[0]), let longitude = Double(parts[1]) else { return nil }
-        self.id = id
-        place = Place(name: parts[2], region: parts[3], latitude: latitude, longitude: longitude)
-    }
-
-    var displayRepresentation: DisplayRepresentation { place.region.isEmpty ? DisplayRepresentation(title: "\(place.name)") : DisplayRepresentation(title: "\(place.name)", subtitle: "\(place.region)") }
-}
-
-struct CityQuery: EntityStringQuery {
-    func entities(for identifiers: [String]) async throws -> [City] { identifiers.compactMap { City(id: $0) } }
-    func entities(matching string: String) async throws -> [City] { try await OpenMeteo.search(string).map(City.init) }
-    func suggestedEntities() async throws -> [City] {
-        let saved = Vault.read()?.saved ?? []
-        return saved.isEmpty ? [Place(name: "Baghdad", region: "Iraq", latitude: 33.34, longitude: 44.40), Place(name: "Erbil", region: "Iraq", latitude: 36.19, longitude: 44.01), Place(name: "Basra", region: "Iraq", latitude: 30.51, longitude: 47.78), Place(name: "Mosul", region: "Iraq", latitude: 36.34, longitude: 43.13)].map(City.init) : saved.map(City.init)
-    }
-}
-
-/// The button on the widget. iOS asks for a new timeline after it.
-struct RefreshWeather: AppIntent {
-    static let title: LocalizedStringResource = "Refresh"
-    static let isDiscoverable = false
-    func perform() async throws -> some IntentResult {
-        UserDefaults.standard.set(Date.now.timeIntervalSince1970, forKey: "asked")
-        return .result()
+/// For another city or another source. iOS reads its settings first.
+struct CityWidget: Widget {
+    var body: some WidgetConfiguration {
+        AppIntentConfiguration(kind: "SamaWeather", intent: WeatherSettings.self, provider: CityProvider()) { Face(entry: $0) }
+            .configurationDisplayName("Another city")
+            .description("Hold the widget and choose Edit Widget to set a city and a source.")
+            .supportedFamilies(families)
+            .contentMarginsDisabled()
     }
 }
 
@@ -86,40 +50,85 @@ struct WeatherEntry: TimelineEntry {
     var moment: WidgetMoment
 }
 
-struct Provider: AppIntentTimelineProvider {
-    func placeholder(in context: Context) -> WeatherEntry { WeatherEntry(date: .now, moment: .init(date: .now, place: nil, weather: nil)) }
+struct NowProvider: TimelineProvider {
+    func placeholder(in context: Context) -> WeatherEntry { .empty }
+    func getSnapshot(in context: Context, completion: @escaping (WeatherEntry) -> Void) { Task { completion(await Loader(city: nil, source: nil).snapshot(context.isPreview)) } }
+    func getTimeline(in context: Context, completion: @escaping (Timeline<WeatherEntry>) -> Void) { Task { completion(await Loader(city: nil, source: nil).timeline()) } }
+}
 
-    func snapshot(for settings: WeatherSettings, in context: Context) async -> WeatherEntry {
-        let (place, weather, problem) = await load(settings, quick: context.isPreview)
-        return WeatherEntry(date: .now, moment: .init(date: .now, place: place, weather: weather, problem: problem, isHere: settings.city == nil))
+struct CityProvider: AppIntentTimelineProvider {
+    func placeholder(in context: Context) -> WeatherEntry { .empty }
+    func snapshot(for settings: WeatherSettings, in context: Context) async -> WeatherEntry { Proof.found(); return await Loader(settings).snapshot(context.isPreview) }
+    func timeline(for settings: WeatherSettings, in context: Context) async -> Timeline<WeatherEntry> { Proof.found(); return await Loader(settings).timeline() }
+}
+
+/// Whether iOS reads the intents of this install. Some signatures keep it from that: then a button on a widget would do nothing, so none is shown.
+enum Proof {
+    static var isFound: Bool { UserDefaults.standard.bool(forKey: "intentsWork") }
+    static func found() {
+        guard !isFound else { return }
+        UserDefaults.standard.set(true, forKey: "intentsWork")
+        WidgetCenter.shared.reloadTimelines(ofKind: "SamaNow")
+    }
+}
+
+private extension WeatherEntry {
+    static var empty: WeatherEntry { WeatherEntry(date: .now, moment: .init(date: .now, place: nil, weather: nil)) }
+}
+
+private extension Loader {
+    init(_ settings: WeatherSettings) { self.init(city: settings.city?.place, source: Source(rawValue: settings.source.rawValue)) }
+}
+
+/// Gets the place and the weather for a widget, always within the time that iOS gives it.
+struct Loader {
+    var city: Place?
+    var source: Source?
+
+    func snapshot(_ isPreview: Bool) async -> WeatherEntry {
+        Vault.report = .init(date: .now, seconds: 0, text: "Preview started")
+        let (place, weather, problem) = await load(quick: true)
+        Vault.report = .init(date: .now, seconds: 0, text: problem ?? "Preview drawn")
+        return WeatherEntry(date: .now, moment: .init(date: .now, place: place, weather: weather, problem: problem, isHere: city == nil, canRefresh: Proof.isFound))
     }
 
-    func timeline(for settings: WeatherSettings, in context: Context) async -> Timeline<WeatherEntry> {
-        let (place, weather, problem) = await load(settings, quick: false)
+    func timeline() async -> Timeline<WeatherEntry> {
+        let began = Date.now
+        Vault.report = .init(date: began, seconds: 0, text: "Update started")
+        let (place, weather, problem) = await load(quick: false)
+        Vault.report = .init(date: .now, seconds: Date.now.timeIntervalSince(began), text: problem ?? "Updated")
         let now = Date.now, next = Date(timeIntervalSince1970: (now.timeIntervalSince1970 / 3600).rounded(.up) * 3600)
         // The hours to come are in the data already: the widget goes on by itself if iOS gives it no new data for a while.
-        var dates = [now] + (weather == nil ? [] : (0..<5).map { next.addingTimeInterval(Double($0) * 3600) })
+        var dates = [now] + (weather == nil ? [] : (0..<3).map { next.addingTimeInterval(Double($0) * 3600) })
         if let day = weather?.today(at: now) { dates += [day.sunrise, day.sunset].filter { $0 > now && $0 < dates.last! } }
-        let entries = dates.sorted().map { WeatherEntry(date: $0, moment: .init(date: $0, place: place, weather: weather, problem: problem, isHere: settings.city == nil)) }
-        return Timeline(entries: entries, policy: .after(now.addingTimeInterval(weather == nil ? 5 * 60 : 25 * 60)))
+        let entries = dates.sorted().map { WeatherEntry(date: $0, moment: .init(date: $0, place: place, weather: weather, problem: problem, isHere: city == nil, canRefresh: Proof.isFound)) }
+        return Timeline(entries: entries, policy: .after(now.addingTimeInterval(weather == nil ? 2 * 60 : 25 * 60)))
     }
 
-    private func load(_ settings: WeatherSettings, quick: Bool) async -> (Place?, Weather?, String?) {
-        let shared = Vault.read(), source = Source(rawValue: settings.source.rawValue) ?? shared?.source ?? .google
-        var place = settings.city?.place
+    private func load(quick: Bool) async -> (Place?, Weather?, String?) {
+        let shared = Vault.read(), source = source ?? shared?.source ?? .google
+        var place = city
         if place == nil { place = await WidgetLocator.place(shared?.here, quick: quick) ?? shared?.here ?? shared?.saved.first }
         guard let place else { return (nil, nil, "Open Sama once to set your place") }
 
         // The app's own weather while it is fresh, so both show the same. A tap on the button always asks the service.
-        let kept = Box.read(place, source), ours = shared?.weather.values.isEmpty == false ? shared?.weather[place.id] ?? shared?.weather[Place.hereID].flatMap { shared?.here.map { near($0, place) } == true ? $0 : nil } : nil
-        let best = [kept, ours].compactMap { $0 }.filter { $0.source == source }.max { $0.fetched < $1.fetched }
+        var ours = shared?.weather[place.id]
+        if ours == nil, let here = shared?.here, near(here, place) { ours = shared?.weather[Place.hereID] }
+        let best = [Box.read(place, source), ours].compactMap { $0 }.filter { $0.source == source }.max { $0.fetched < $1.fetched }
         let asked = Date(timeIntervalSince1970: UserDefaults.standard.double(forKey: "asked")), isAsked = Date.now.timeIntervalSince(asked) < 60 && (best.map { $0.fetched < asked } ?? true)
         if let best, quick || (!isAsked && Date.now.timeIntervalSince(best.fetched) < 12 * 60) { return (place, best, nil) }
-        do {
-            let new = try await OpenMeteo.weather(for: place, source: source)
-            Box.write(new, place, source)
-            return (place, new, nil)
-        } catch { return (place, best, best == nil ? error.localizedDescription : nil) }
+
+        // iOS gives up on a widget that takes too long, and then it stays gray. So it answers in time with what it has.
+        let new: Result<Weather, Error>? = await within(quick ? 6 : 14) {
+            do { return .success(try await OpenMeteo.weather(for: place, source: source, patience: quick ? 3 : 6, rainHours: 24).trimmed()) } catch { return .failure(error) }
+        }
+        switch new {
+        case .success(let w):
+            Box.write(w, place, source)
+            return (place, w, nil)
+        case .failure(let error): return (place, best, best == nil ? error.localizedDescription : nil)
+        case nil: return (place, best, best == nil ? "The connection is slow. Tap to try again." : nil)
+        }
     }
 
     private func near(_ a: Place, _ b: Place) -> Bool { abs(a.latitude - b.latitude) < 0.05 && abs(a.longitude - b.longitude) < 0.05 }
@@ -146,7 +155,7 @@ private final class WidgetLocator: NSObject, @preconcurrency CLLocationManagerDe
         guard locator.manager.isAuthorizedForWidgetUpdates else { return last(old) }
         guard let fix = quick ? locator.manager.location : await locator.find() else { return last(old) }
         if let known = last(old), CLLocation(latitude: known.latitude, longitude: known.longitude).distance(from: fix) < 2_000 { return known }
-        let mark = quick ? nil : try? await CLGeocoder().reverseGeocodeLocation(fix, preferredLocale: Clock.locale).first
+        let mark = quick ? nil : await within(3) { try? await CLGeocoder().reverseGeocodeLocation(fix, preferredLocale: Clock.locale).first }
         let place = Place(id: Place.hereID, name: mark?.locality ?? mark?.administrativeArea ?? mark?.name ?? old?.name ?? "My location", region: mark?.country ?? "", latitude: fix.coordinate.latitude, longitude: fix.coordinate.longitude)
         if mark != nil { UserDefaults.standard.set(try? JSONEncoder().encode(place), forKey: "here") }
         return place
@@ -162,7 +171,7 @@ private final class WidgetLocator: NSObject, @preconcurrency CLLocationManagerDe
         return await withCheckedContinuation { c in
             waiting = c
             manager.requestLocation()
-            Task { try? await Task.sleep(for: .seconds(6)); finish(manager.location) }
+            Task { try? await Task.sleep(for: .seconds(3)); finish(manager.location) }
         }
     }
 
