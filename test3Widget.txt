@@ -1,0 +1,25 @@
+    t =   337.20s         Find the "Refresh" Button (retry 1)
+    t =   338.35s         Find the "Refresh" Button (retry 2)
+    t =   338.50s Requesting snapshot of accessibility hierarchy for app with pid 6020
+/Users/runner/work/Soundcloud-module/Soundcloud-module/UITests/SamaUITests.swift:67: error: -[SamaUITests.SamaUITests test3Widget] : Failed to tap "Refresh" Button: No matches found for first query match sequence: `Descendants matching type Button` -> `Elements matching predicate '"Refresh" IN identifiers'`, given input App element pid: 6020
+    t =   339.10s Tear Down
+Test Case '-[SamaUITests.SamaUITests test3Widget]' failed (340.679 seconds).
+Test Suite 'SamaUITests' failed at 2027-01-01 20:49:54.241.
+	 Executed 1 test, with 1 failure (0 unexpected) in 340.679 (340.687) seconds
+Test Suite 'SamaUITests.xctest' failed at 2027-01-01 20:49:54.244.
+	 Executed 1 test, with 1 failure (0 unexpected) in 340.679 (340.692) seconds
+Test Suite 'Selected tests' failed at 2027-01-01 20:49:54.244.
+	 Executed 1 test, with 1 failure (0 unexpected) in 340.679 (340.694) seconds
+2027-01-01 20:50:50.911 xcodebuild[15572:50293] [MT] IDETestOperationsObserverDebug: 430.585 elapsed -- Testing started completed.
+2027-01-01 20:50:50.913 xcodebuild[15572:50293] [MT] IDETestOperationsObserverDebug: 0.000 sec, +0.000 sec -- start
+2027-01-01 20:50:50.913 xcodebuild[15572:50293] [MT] IDETestOperationsObserverDebug: 430.586 sec, +430.585 sec -- end
+
+Test session results, code coverage, and logs:
+	/Users/runner/work/Soundcloud-module/Soundcloud-module/sim/Logs/Test/Test-Sama-2027.01.01_20-43-26-+0000.xcresult
+
+Failing tests:
+	SamaUITests.test3Widget()
+
+** TEST EXECUTE FAILED **
+
+Testing started

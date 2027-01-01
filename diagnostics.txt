@@ -1,0 +1,6 @@
+App/Model/WeatherStore.swift:198:31: warning: 'CLGeocoder' was deprecated in iOS 26.0: Use MapKit
+App/Model/WeatherStore.swift:198:44: warning: 'reverseGeocodeLocation(_:preferredLocale:)' was deprecated in iOS 26.0: Use MKReverseGeocodingRequest
+App/Views/CityPage.swift:41:25: warning: main actor-isolated static property 'tall' can not be referenced from a nonisolated context; this is an error in the Swift 6 language mode
+App/Views/CityPage.swift:41:38: warning: main actor-isolated static property 'short' can not be referenced from a nonisolated context; this is an error in the Swift 6 language mode
+Widget/SamaWidget.swift:158:63: warning: 'CLGeocoder' was deprecated in iOS 26.0: Use MapKit
+Widget/SamaWidget.swift:158:76: warning: 'reverseGeocodeLocation(_:preferredLocale:)' was deprecated in iOS 26.0: Use MKReverseGeocodingRequest
