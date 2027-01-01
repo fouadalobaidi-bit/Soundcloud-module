@@ -74,13 +74,19 @@ final class SamaUITests: XCTestCase {
         sleep(5)
         save("w5", board.debugDescription)
         board.swipeLeft()
-        sleep(3)
+        sleep(2)
+        board.swipeLeft() // the large one
+        sleep(4)
         save("w6", board.debugDescription)
         let put = board.buttons.matching(NSPredicate(format: "label CONTAINS 'Add Widget'")).allElementsBoundByIndex.last { $0.isHittable }
         put?.tap()
         sleep(3)
+        sleep(8)
+        let allow = board.buttons["Allow"]
+        if allow.waitForExistence(timeout: 5) { allow.tap() }
+        sleep(4)
         XCUIDevice.shared.press(.home)
-        sleep(12)
+        sleep(20)
         save("w7", board.debugDescription)
     }
 }

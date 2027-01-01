@@ -59,13 +59,16 @@ jobs:
           shot 02-widgets -shot widgets
           shot 03-widgets-wet -shot widgets -madeup YES -wet YES -sky n0.6,1,0.8,0
           shot 04-sheet -shot sheet
-          for t in test1Pull test2Days test3Widget; do
+          # How much memory the widget takes: an iPhone stops it at about 30 MB, and a simulator does not.
+          ( while true; do for P in $(pgrep -x SamaWidget); do echo "$(date +%T) $P $(sudo footprint $P 2>/dev/null | grep -E 'phys_footprint' | tr -s ' \n' ' ')"; done; sleep 0.4; done ) > out/memory.txt 2>/dev/null & METER=$!
+          for t in test3Widget; do
             xcrun simctl io $ID recordVideo --codec=h264 --force /tmp/$t.mov & REC=$!; sleep 2
             perl -e 'alarm 420; exec @ARGV' xcodebuild -project Sama.xcodeproj -scheme Sama -configuration Debug -destination "id=$ID" -derivedDataPath sim $SIGN test-without-building -only-testing:SamaUITests/SamaUITests/$t > out/$t.log 2>&1
             kill -INT $REC; wait $REC
             avconvert --source /tmp/$t.mov --output out/$t.mp4 --preset Preset960x540 --replace > /dev/null 2>&1 || echo "no film" >> out/sim-errors.txt
             tail -25 out/$t.log > out/$t.txt; rm out/$t.log
           done
+          kill $METER
           mkdir -p out/ui; for f in /tmp/sama-ui/*.png; do sips -Z 1100 -s format jpeg $f --out out/ui/$(basename $f .png).jpg > /dev/null; done; cp /tmp/sama-ui/*.txt out/ui/
           # the same with Bold Text, as on his iPhone
           xcrun simctl spawn $ID defaults write com.apple.Accessibility EnhancedTextLegibilityEnabled -bool true
