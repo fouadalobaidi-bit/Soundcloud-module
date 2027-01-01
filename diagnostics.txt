@@ -1,0 +1,3 @@
+2027-01-01 14:51:42.599 appintentsmetadataprocessor[2355:10733] warning: Metadata extraction skipped. No AppIntents.framework dependency found.
+App/Model/WeatherStore.swift:177:31: warning: 'CLGeocoder' was deprecated in iOS 26.0: Use MapKit
+App/Model/WeatherStore.swift:177:44: warning: 'reverseGeocodeLocation(_:preferredLocale:)' was deprecated in iOS 26.0: Use MKReverseGeocodingRequest
